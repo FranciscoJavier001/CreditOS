@@ -50,15 +50,16 @@ test('perfil, cuenta, movimiento, privacidad y persistencia', async ({ page }) =
 
 test('navegación móvil y cambio de tema', async ({ page }) => {
   await createProfile(page);
-  const movements = nav(page).getByRole('link', { name: 'Movimientos' });
+  const navigation = nav(page);
+  const movements = navigation.getByRole('link', { name: 'Movimientos' });
   await movements.click();
   await expect(movements).toHaveAttribute('aria-current', 'page');
-  const lines = await movements.locator('span').evaluate(label => {
+  const lines = await navigation.locator('a span').evaluateAll(labels => labels.map(label => {
     const range = document.createRange();
     range.selectNodeContents(label);
     return range.getClientRects().length;
-  });
-  expect(lines).toBe(1);
+  }));
+  expect(lines).toEqual([1, 1, 1, 1, 1]);
   await nav(page).getByRole('link', { name: 'Calendario' }).click();
   await expect(page.getByRole('heading', { name: 'Calendario', exact: true })).toBeVisible();
   const boundary = await nav(page).boundingBox();
@@ -116,9 +117,9 @@ test('respeta los bordes y permite llegar al final de cada pantalla móvil', asy
       };
     });
     expect(bounds.header, path).toBe(0);
-    expect(bounds.toolbar, path).toBe(70);
+    expect(bounds.toolbar, path).toBe(98);
     expect(bounds.navBottom, path).toBeCloseTo(bounds.height, 0);
-    expect(bounds.navBottom - bounds.linksBottom, path).toBe(38);
+    expect(bounds.navBottom - bounds.linksBottom, path).toBe(34);
     expect(bounds.scrollBottom, path).toBeCloseTo(bounds.navTop, 0);
     expect(bounds.contentEnd, path).toBeLessThanOrEqual(bounds.scrollBottom);
   }
@@ -130,6 +131,7 @@ test('reduce el layout al viewport del teclado y lo restaura al salir del campo'
   await nav(page).getByRole('link', { name: 'Movimientos' }).click();
   await page.getByLabel('Importe', { exact: true }).focus();
   await page.evaluate(() => {
+    document.documentElement.style.setProperty('--safe-bottom', '34px');
     const viewport = window.visualViewport!;
     Object.defineProperties(viewport, {
       height: { value: 600 },
@@ -140,11 +142,20 @@ test('reduce el layout al viewport del teclado y lo restaura al salir del campo'
   await expect(page.locator('html')).toHaveAttribute('data-keyboard-open', '');
   const keyboardBounds = await nav(page).evaluate(element => element.getBoundingClientRect().bottom);
   expect(keyboardBounds).toBeCloseTo(624, 0);
+  await expect(nav(page)).toHaveCSS('padding-bottom', '0px');
 
   await page.getByLabel('Importe', { exact: true }).blur();
   await expect(page.locator('html[data-keyboard-open]')).toHaveCount(0);
+  const restored = await page.locator('.shell').evaluate(shell => ({
+    top: shell.getBoundingClientRect().top,
+    keyboardHeight: document.documentElement.style.getPropertyValue('--keyboard-height'),
+    keyboardOffset: document.documentElement.style.getPropertyValue('--keyboard-offset'),
+    headerPadding: getComputedStyle(shell.querySelector('.top')!).paddingTop,
+  }));
+  expect(restored).toEqual({ top: 0, keyboardHeight: '', keyboardOffset: '', headerPadding: '36px' });
   const fullBounds = await nav(page).evaluate(element => element.getBoundingClientRect().bottom);
   expect(fullBounds).toBeCloseTo(956, 0);
+  await expect(nav(page)).toHaveCSS('padding-bottom', '34px');
 
   await page.getByRole('button', { name: 'Registro rápido' }).click();
   const dialog = page.getByRole('dialog', { name: 'Registro rápido' });
