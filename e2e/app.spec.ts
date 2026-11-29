@@ -2,9 +2,6 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function createProfile(page: Page) {
   await page.goto('/');
-  await page.getByLabel('PIN de seis dígitos o contraseña').fill('123456');
-  await page.getByLabel('Repite el secreto').fill('123456');
-  await page.getByRole('button', { name: 'Crear perfil' }).click();
   await page.getByRole('button', { name: 'Ir a Inicio' }).click();
   await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeVisible();
 }
@@ -35,8 +32,6 @@ test('perfil, cuenta, movimiento, privacidad y persistencia', async ({ page }) =
   await page.getByRole('button', { name: 'Ocultar importes' }).click();
   await expect(page.locator('.balance')).toHaveText('••••••');
   await page.reload();
-  await page.getByLabel('PIN o contraseña').fill('123456');
-  await page.getByRole('button', { name: 'Desbloquear' }).click();
   await expect(page.locator('.balance')).toHaveText('••••••');
   await page.getByRole('button', { name: 'Mostrar importes' }).click();
   await expect(page.locator('.balance')).toHaveText('$1,750.00');
@@ -45,8 +40,10 @@ test('perfil, cuenta, movimiento, privacidad y persistencia', async ({ page }) =
 });
 
 test('navegación móvil, tema y aislamiento de la demostración', async ({ page }) => {
-  await page.goto('/');
+  await createProfile(page);
+  await nav(page).getByRole('link', { name: 'Más' }).click();
   await page.getByRole('button', { name: 'Abrir demostración' }).click();
+  await nav(page).getByRole('link', { name: 'Inicio' }).click();
   await expect(page.locator('.balance')).toHaveText('$12,500.00');
   await nav(page).getByRole('link', { name: 'Calendario' }).click();
   await expect(page.getByRole('heading', { name: 'Calendario', exact: true })).toBeVisible();
@@ -59,8 +56,9 @@ test('navegación móvil, tema y aislamiento de la demostración', async ({ page
   await page.getByLabel('Tema', { exact: true }).selectOption('light');
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.getByRole('button', { name: 'Bloquear', exact: true }).click();
-  await createProfile(page);
+  await nav(page).getByRole('link', { name: 'Más' }).click();
+  await page.getByRole('button', { name: 'Salir de demostración' }).click();
+  await nav(page).getByRole('link', { name: 'Inicio' }).click();
   await expect(page.locator('.balance')).toHaveText('Sin determinar');
 });
 
@@ -73,25 +71,18 @@ test('carga instalada y escritura offline después del precache', async ({ page,
   expect((await manifest.json()).display).toBe('standalone');
   await context.setOffline(true);
   await page.reload();
-  await page.getByLabel('PIN o contraseña').fill('123456');
-  await page.getByRole('button', { name: 'Desbloquear' }).click();
   await addAccount(page);
   await nav(page).getByRole('link', { name: 'Inicio' }).click();
   await expect(page.locator('.balance')).toHaveText('$1,500.00');
 });
 
-test('bloquea el perfil tras el tiempo configurable', async ({ page }, info) => {
+test('mantiene el perfil abierto tras un periodo de inactividad', async ({ page }, info) => {
   test.skip(info.project.name !== 'chromium', 'El reloj controlado se verifica una vez.');
   await page.clock.install();
   await createProfile(page);
-  await nav(page).getByRole('link', { name: 'Más' }).click();
-  await page.getByRole('link', { name: 'Configuración' }).click();
-  await page.getByLabel('Bloqueo tras minutos de inactividad').fill('1');
-  await page.getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Preferencias guardadas.' })).toBeVisible();
-  await page.clock.fastForward(61_000);
-  await expect(page.getByRole('heading', { name: 'Desbloquea tu bóveda' })).toBeVisible();
-  await expect(nav(page)).not.toBeVisible();
+  await page.clock.fastForward(121 * 60_000);
+  await expect(nav(page)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeVisible();
 });
 
 test('concilia un pago de tarjeta y restaura un respaldo cifrado desde la interfaz', async ({ page }, info) => {

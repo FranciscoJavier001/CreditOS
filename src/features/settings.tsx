@@ -18,7 +18,6 @@ export function Settings({ book }: { book: Book }) {
       choice('theme', 'Tema', [['dark','Oscuro'],['light','Claro']], config.theme), choice('currency', 'Moneda del tablero', currencies, config.currency),
       field('timezone', 'Zona horaria IANA', config.timezone), choice('dateFormat', 'Formato de fecha', settingsSchema.shape.dateFormat.options, config.dateFormat),
       choice('hidden', 'Importes', [['no','Visibles'],['yes','Ocultos']], config.hidden ? 'yes' : 'no'),
-      numberField('lock', 'Bloqueo tras minutos de inactividad', config.lockMinutes, 1, 120),
       ...config.utilization.map((value, index) => numberField('u' + index, ['Umbral amarillo (%)','Umbral naranja (%)','Umbral rojo (%)'][index], value, 1, 100)),
       choice('goalReserves', 'Reservar el importe pendiente en la fecha objetivo', [['no','No'],['yes','Sí']], config.goalReserves ? 'yes' : 'no'),
       moneyField('investmentMonthly', 'Aportación mensual proyectada a inversiones', config.investmentMonthly),
@@ -28,7 +27,7 @@ export function Settings({ book }: { book: Book }) {
     ]} onSave={async data => {
       await save(draft => {
         draft.settings = settingsSchema.parse({ ...draft.settings, theme: get(data,'theme'), currency: get(data,'currency'), timezone: get(data,'timezone'), dateFormat: get(data,'dateFormat'),
-          hidden: get(data,'hidden') === 'yes', goalReserves: get(data,'goalReserves') === 'yes', investmentMonthly: readMoney(data,'investmentMonthly'), lockMinutes: Number(get(data,'lock')), utilization: [0,1,2].map(index => Number(get(data,'u' + index))),
+          hidden: get(data,'hidden') === 'yes', goalReserves: get(data,'goalReserves') === 'yes', investmentMonthly: readMoney(data,'investmentMonthly'), utilization: [0,1,2].map(index => Number(get(data,'u' + index))),
           baseline: [Number(get(data,'baseIncome')), Number(get(data,'baseExpense'))],
           assumptions: [0,1,2,3].map(index => Number(get(data,'a' + index))), categories: [...new Set(get(data,'categories').split('\n').map(s => s.trim()).filter(Boolean))],
           disabledRules: rules.filter((_, index) => !data.has('rule' + index)) });
@@ -50,7 +49,6 @@ function download(name: string, content: string, type: string) {
 export function Security({ book }: { book: Book }) {
   const session = useVault(state => state.session);
   const save = useVault(state => state.save);
-  const busy = useVault(state => state.busy);
   const lock = useVault(state => state.lock);
   const [staged, setStaged] = useState<Book | null>(null);
   const [message, setMessage] = useState('');
@@ -62,8 +60,8 @@ export function Security({ book }: { book: Book }) {
     setMessage('Respaldo generado.');
   }
   if (!session) return null;
-  return <Page title="Seguridad y respaldos" subtitle="Los datos financieros se guardan cifrados en este dispositivo." action={<button disabled={busy} onClick={lock}>Bloquear ahora</button>}>
-    <section className="panel"><p>Un PIN de seis dígitos tiene protección limitada si alguien obtiene una copia de la base. Puedes usar una contraseña de mayor entropía. Conserva el secreto y un respaldo recuperable.</p>
+  return <Page title="Seguridad y respaldos" subtitle="Los datos financieros se guardan cifrados en este dispositivo.">
+    <section className="panel"><p>El acceso es automático en este navegador.</p>
       <p>Eliminar la PWA, limpiar Safari o perder el dispositivo puede ocasionar la pérdida de los datos locales.</p><p>Último respaldo {book.settings.lastBackup?.slice(0,10) ?? 'Sin respaldo'}</p>
       <button onClick={() => {
         void (async () => {
@@ -72,14 +70,14 @@ export function Security({ book }: { book: Book }) {
         })();
       }}>Solicitar almacenamiento persistente</button>
     </section>
-    {session.id === 'personal' && <Editor title="Cambiar PIN o contraseña" fields={[password('current','Secreto actual'), password('next','Nuevo secreto'), password('confirm','Confirmación')]} onSave={async data => {
-      if (getSecret(data,'next') !== getSecret(data,'confirm')) throw new Error('Los secretos no coinciden.');
-      const verified = await unlock(session.id, getSecret(data,'current'));
-      if (verified.versionToken !== session.versionToken) throw new Error('Vuelve a desbloquear antes de cambiar el secreto.');
-      await save(() => undefined, getSecret(data,'next'));
-      setMessage('Secreto actualizado.');
-    }} />}
-    {session.id === 'personal' && <><Editor title="Exportar respaldo cifrado" fields={[password('secret','Secreto del respaldo'), password('confirm','Confirmación')]} button="Descargar respaldo" onSave={async data => {
+    {session.id === 'local' && <Editor title="Recuperar perfil anterior" fields={[password('previous','PIN o contraseña del perfil anterior')]} button="Descargar respaldo anterior" onSave={async data => {
+      const secret = getSecret(data, 'previous');
+      const previous = await unlock('personal', secret);
+      const content = await exportBackup(previous.book, secret);
+      download('CreditOS-perfil-anterior.json', content, 'application/json');
+      setMessage('Respaldo anterior descargado. Puedes importarlo desde Abrir respaldo.');
+    }}><p>Descarga los datos del perfil anterior con su clave original.</p></Editor>}
+    {session.id !== 'demo' && <><Editor title="Exportar respaldo cifrado" fields={[password('secret','Secreto del respaldo'), password('confirm','Confirmación')]} button="Descargar respaldo" onSave={async data => {
       if (getSecret(data,'secret') !== getSecret(data,'confirm')) throw new Error('Los secretos no coinciden.');
       await exportFile(currentBook(), getSecret(data,'secret'));
     }} />
@@ -101,12 +99,11 @@ export function Security({ book }: { book: Book }) {
       setMessage('Respaldo restaurado.');
     }}><p>{staged.accounts.length} cuentas · {staged.cards.length} tarjetas · {staged.transactions.length} movimientos · {staged.commitments.length} compromisos · {staged.budgets.length} presupuestos · {staged.plans.length} planes</p>
       <p>La restauración reemplaza los datos y preferencias del perfil abierto.</p></Editor>}</>}
-    <Editor title="Eliminar datos del perfil" fields={[field('ack','Escribe ELIMINAR'), ...(session.id === 'personal' ? [password('secret','Secreto actual')] : [])]} button="Eliminar perfil" onSave={async data => {
+    <Editor title="Eliminar datos del perfil" fields={[field('ack','Escribe ELIMINAR')]} button="Eliminar perfil" onSave={async data => {
       if (get(data,'ack') !== 'ELIMINAR') throw new Error('Confirma la eliminación definitiva.');
-      const verified = session.id === 'personal' ? await unlock(session.id,getSecret(data,'secret')) : session;
       await db.transaction('rw', db.vault, async () => {
         const stored = await db.vault.get(session.id);
-        if (stored?.payload.iv !== verified.versionToken || verified.versionToken !== session.versionToken) throw new Error('Vuelve a desbloquear antes de eliminar.');
+        if (stored?.payload.iv !== session.versionToken) throw new Error('Vuelve a abrir la app antes de eliminar.');
         await db.vault.delete(session.id);
       });
       lock();

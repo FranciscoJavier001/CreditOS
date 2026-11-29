@@ -153,6 +153,42 @@ export function post(book: Book, input: PostInput) {
   return posting;
 }
 
+export function deleteMovement(book: Book, id: string) {
+  const movement = book.transactions.find(item => item.id === id);
+  if (!movement) return;
+  if (book.transactions.some(item => item.refundId === id)) {
+    throw new Error('Elimina primero los reembolsos vinculados a este movimiento.');
+  }
+
+  const covered = new Set(book.adjustments.filter(item => movement.matchedAdjustments.includes(item.id)).map(item => item.instrumentId));
+  const updatedAt = new Date().toISOString();
+  const balances = movement.entries.filter(entry => !covered.has(entry.instrumentId)).map(entry => {
+    const items = entry.kind === 'Cuenta' ? book.accounts : book.cards;
+    const item = items.find(record => record.id === entry.instrumentId);
+    if (!item) throw new Error('El instrumento del movimiento ya no está disponible.');
+    return { item, balance: sum([item.balance, -entry.delta]) };
+  });
+
+  for (const { item, balance } of balances) {
+    item.balance = balance;
+    item.updatedAt = updatedAt;
+  }
+  book.transactions = book.transactions.filter(item => item.id !== id);
+  book.plans = book.plans.filter(plan => plan.transactionId !== id);
+  for (const plan of book.plans) {
+    if (plan.confirmed.some(link => link.paymentId === id)) {
+      plan.confirmed = plan.confirmed.filter(link => link.paymentId !== id);
+      plan.updatedAt = updatedAt;
+    }
+  }
+  const commitment = book.commitments.find(item => item.id === movement.commitmentId);
+  if (commitment?.frequency === 'Única' && movement.occurrence === commitment.date &&
+      ['Pagado', 'Recibido'].includes(commitment.status) && settled(book, commitment.id, commitment.date) < commitment.amount) {
+    commitment.status = commitment.kind === 'Ingreso' ? 'Confirmado' : 'Pendiente';
+    commitment.updatedAt = updatedAt;
+  }
+}
+
 export function settled(book: Book, id: string, occurrence: string) {
   return sum(book.transactions.filter(t => t.commitmentId === id && t.occurrence === occurrence).map(t => t.amount));
 }

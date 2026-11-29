@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it } from 'vitest';
-import { commit, create, db, unlock, Vault } from '../database/vault';
+import { commit, create, db, openLocalProfile, unlock, Vault } from '../database/vault';
 import { emptyBook } from '../domain/model';
 import { exportBackup, readBackup } from '../services/backup';
 
@@ -19,6 +19,34 @@ describe('Bóveda y respaldos', () => {
     expect((await unlock('personal','123456')).book.settings.categories).toContain('secreto verificable');
     await expect(commit(original, emptyBook())).rejects.toThrow(/otra ventana/);
     expect((await unlock('personal','123456')).book.settings.categories).toContain('secreto verificable');
+  });
+
+  it('abre sin PIN y conserva por separado un perfil anterior protegido', async () => {
+    const previous = emptyBook();
+    previous.settings.categories.push('Datos anteriores');
+    await create('personal', '123456', previous);
+
+    const local = await openLocalProfile();
+    expect(local.id).toBe('local');
+    local.book.settings.categories.push('Datos locales');
+    await commit(local, local.book);
+
+    expect((await openLocalProfile()).book.settings.categories).toContain('Datos locales');
+    expect((await unlock('personal', '123456')).book.settings.categories).toContain('Datos anteriores');
+  });
+
+  it('desactiva el PIN sin perder datos y permite volver a activarlo', async () => {
+    const book = emptyBook();
+    book.settings.categories.push('Registro conservado');
+    const protectedSession = await create('personal', '123456', book);
+    await commit(protectedSession, book, null);
+    const automatic = await unlock('personal');
+    expect(automatic.book.settings.categories).toContain('Registro conservado');
+    await commit(automatic, automatic.book);
+    const reopened = await unlock('personal');
+    await commit(reopened, reopened.book, '654321');
+    await expect(unlock('personal')).rejects.toThrow(/PIN/);
+    expect((await unlock('personal', '654321')).book.settings.categories).toContain('Registro conservado');
   });
 
   it('rechaza PIN incorrecto y aplica bloqueo progresivo', async () => {

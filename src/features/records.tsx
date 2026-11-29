@@ -2,7 +2,7 @@ import { occurrence } from '../domain/recurrence';
 import { useState } from 'react';
 import { assetSchema, budgetSchema, commitmentSchema, frequency, goalSchema, planSchema, stamp, transactionKinds, type Book, type Transaction } from '../domain/model';
 import { addDays, decimal, dayDifference, monthEnd, monthStart, ratioMoney, sum } from '../domain/value';
-import { post, settled } from '../services/ledger';
+import { deleteMovement, post, settled } from '../services/ledger';
 import { budgetProgress, confirmInstallment, createPlan, events, goalRemaining, installments, newPlan } from '../services/planning';
 import { Add, Amount, choice, currencies, dateField, Editor, Empty, field, get, numberField, Page } from '../app/ui';
 import { useVault } from '../app/session';
@@ -57,15 +57,74 @@ export function MovementEditor({ book, date, close, settlement }: { book: Book; 
     {(commitment ? commitment.kind === 'Ingreso' ? ['Ingreso'] : ['Gasto', 'Compra'] : transactionKinds).map(kind => <option key={kind}>{kind}</option>)}
   </select></label></Editor>;
 }
+function MovementCalculator({ book, date }: { book: Book; date: string }) {
+  const [income, setIncome] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [saved, setSaved] = useState('');
+  const [revision, setRevision] = useState(0);
+  const save = useVault(state => state.save);
+  const options = (income ? book.accounts : [...book.accounts, ...book.cards])
+    .filter(item => !item.archived);
+
+  return <div className="movement-calculator">
+    <Editor key={revision} title="Calculadora de movimientos" button={income ? 'Registrar ingreso' : 'Registrar gasto'} fields={[
+      choice(income ? 'destination' : 'source', income ? '¿Dónde depositas el ingreso?' : '¿De dónde pagas?', [
+        ['', 'Selecciona una opción'],
+        ...options.map(item => [item.id, `${item.name} · ${'limit' in item ? 'Tarjeta' : 'Cuenta'} · ${item.currency}`] as [string, string]),
+      ]),
+      field('name', 'Descripción', '', true),
+    ]} onSave={async data => {
+      setSaved('');
+      const instrumentId = get(data, income ? 'destination' : 'source');
+      const id = crypto.randomUUID();
+      await save(draft => {
+        const account = draft.accounts.find(item => item.id === instrumentId && !item.archived);
+        const card = income ? undefined : draft.cards.find(item => item.id === instrumentId && !item.archived);
+        const instrument = account ?? card;
+        if (!instrument) throw new Error('Selecciona una cuenta o tarjeta activa.');
+        const kind = income ? 'Ingreso' : card ? 'Compra' : 'Gasto';
+        post(draft, {
+          id, kind, date, amount: readMoney(data, 'amount'), currency: instrument.currency,
+          name: get(data, 'name') || (income ? 'Ingreso' : 'Gasto'), category: '', project: '', reference: '', notes: '',
+          from: income ? undefined : instrument.id, to: income ? instrument.id : undefined,
+        });
+      });
+      setAmount('');
+      setRevision(value => value + 1);
+      setSaved(income ? 'Ingreso registrado.' : 'Gasto registrado.');
+    }}>
+      <div className="actions" role="group" aria-label="Tipo de movimiento">
+        <button type="button" aria-pressed={!income} className={income ? undefined : 'primary'} onClick={() => { setIncome(false); setSaved(''); }}>Gasto</button>
+        <button type="button" aria-pressed={income} className={income ? 'primary' : undefined} onClick={() => { setIncome(true); setSaved(''); }}>Ingreso</button>
+      </div>
+      <label>Importe<input className="movement-amount" name="amount" inputMode="decimal" placeholder="0.00" value={amount}
+        onChange={event => { setAmount(event.target.value); setSaved(''); }} required /></label>
+      <div className="movement-keypad" role="group" aria-label="Teclado numérico">
+        {['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '⌫'].map(key =>
+          <button key={key} type="button" aria-label={key === '⌫' ? 'Borrar último dígito' : key === '.' ? 'Punto decimal' : undefined} onClick={() => {
+            setSaved('');
+            setAmount(value => {
+              if (key === '⌫') return value.slice(0, -1);
+              if (key === '.') return /[.,]/.test(value) ? value : (value || '0') + key;
+              return /[.,]\d{2}$/.test(value) ? value : value + key;
+            });
+          }}>{key}</button>)}
+      </div>
+      {!options.length && <p>{income ? 'Agrega una cuenta activa para registrar el ingreso.' : 'Agrega una cuenta o tarjeta activa para registrar el gasto.'}</p>}
+    </Editor>
+    {saved && <p role="status">{saved}</p>}
+  </div>;
+}
+
 export function Movements({ book, date }: { book: Book; date: string }) {
-  const [create, setCreate] = useState(false);
   const [search, setSearch] = useState('');
   const save = useVault(state => state.save);
   const [error, setError] = useState('');
+  const [deleting, setDeleting] = useState<string | null>(null);
   const records = book.transactions.filter(t => [t.name, t.kind, t.category, t.reference].join(' ').toLowerCase().includes(search.toLowerCase()))
     .slice().sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
-  return <Page title="Movimientos" subtitle="Registro de operaciones y conciliación bancaria." action={<Add onClick={() => setCreate(true)}>Registrar</Add>}>
-    {create && <MovementEditor book={book} date={date} close={() => setCreate(false)} />}
+  return <Page title="Movimientos" subtitle="Registro de operaciones y conciliación bancaria.">
+    <MovementCalculator book={book} date={date} />
     <label>Buscar<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Descripción, categoría o referencia" /></label>
     {!records.length && <Empty>{search ? 'Sin coincidencias.' : 'Los saldos iniciales se registran en Cuentas y Tarjetas. Aquí aparecen tus operaciones.'}</Empty>}
     {error && <p role="alert" className="error">{error}</p>}
@@ -74,8 +133,21 @@ export function Movements({ book, date }: { book: Book; date: string }) {
       <div className="right"><strong><Amount value={t.amount} currency={t.currency} /></strong><label className="check"><input type="checkbox" checked={t.reconciled} onChange={event => {
         const checked = event.target.checked;
         setError('');
-        void save(draft => { const item = draft.transactions.find(item => item.id === t.id)!; item.reconciled = checked; item.updatedAt = new Date().toISOString(); }).catch(cause => setError(cause.message));
-      }} />Conciliado</label></div></div>)}</div>
+        void save(draft => { const item = draft.transactions.find(item => item.id === t.id); if (!item) return; item.reconciled = checked; item.updatedAt = new Date().toISOString(); }).catch(cause => setError(cause.message));
+      }} />Conciliado</label><button type="button" className="danger movement-delete" aria-label={`Eliminar movimiento: ${t.name}`} disabled={deleting !== null} onClick={async () => {
+        const plan = book.plans.some(item => item.transactionId === t.id);
+        const confirmation = `¿Eliminar «${t.name}» del ${t.date}?` + (plan ? ' También se eliminará su plan de mensualidades.' : '');
+        if (!window.confirm(confirmation)) return;
+        setDeleting(t.id);
+        setError('');
+        try {
+          await save(draft => deleteMovement(draft, t.id));
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : 'No se pudo eliminar el movimiento.');
+        } finally {
+          setDeleting(null);
+        }
+      }}>Eliminar</button></div></div>)}</div>
   </Page>;
 }
 export function Commitments({ book, date, income }: { book: Book; date: string; income: boolean }) {

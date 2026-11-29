@@ -2,7 +2,7 @@ import { occurrence } from '../domain/recurrence';
 import { describe, expect, it } from 'vitest';
 import { accountSchema, cardSchema, commitmentSchema, cycleSchema, emptyBook, planSchema, stamp, type Transaction } from '../domain/model';
 import { addMonths, decimal, parseMoney, ratioMoney } from '../domain/value';
-import { available, cyclePaid, deleteAccount, post, removeInstrument, saveInstrument, summarize } from '../services/ledger';
+import { available, cyclePaid, deleteAccount, deleteMovement, post, removeInstrument, saveInstrument, summarize } from '../services/ledger';
 import { confirmInstallment, createPlan, events, installments, project } from '../services/planning';
 
 const day = '2025-01-31';
@@ -19,6 +19,20 @@ const input = (kind: Transaction['kind'], extra: Partial<Parameters<typeof post>
 });
 
 describe('Libro financiero', () => {
+  it('revierte el pago de tarjeta sin duplicar un ajuste de saldo conciliado', () => {
+    const { book, account, card } = instruments();
+    saveInstrument(book, 'Cuenta', { ...account, balance: 790000 }, 'Pago registrado en el banco');
+    const adjustment = book.adjustments[0];
+    const payment = post(book, input('Pago de tarjeta', { from: account.id, to: card.id, matchedAdjustments: [adjustment.id] }));
+    expect(card.balance).toBe(-10000);
+
+    deleteMovement(book, payment.id);
+    expect(book.transactions).toHaveLength(0);
+    expect(book.accounts[0].balance).toBe(790000);
+    expect(card.balance).toBe(0);
+    expect(book.adjustments).toEqual([adjustment]);
+  });
+
   it('elimina cuentas independientes y conserva las vinculadas al libro', () => {
     const { book, account } = instruments();
     const unused = { ...account, ...stamp(), name: 'Cuenta duplicada' };
