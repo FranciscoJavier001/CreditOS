@@ -61,14 +61,13 @@ export function InstrumentEditor({ book, kind, model, close }: { book: Book; kin
     choice('availability', 'Disponibilidad', accountSchema.shape.availability.options, account?.availability),
     moneyField('balance', account ? 'Saldo actual' : 'Saldo inicial', account?.balance));
   fields.push(notes(model?.notes));
-  if (model) fields.push(field('reason', 'Motivo de conciliación', '', true));
 
   return <><Editor title={model ? `Editar ${kind.toLowerCase()}` : `Nueva ${kind.toLowerCase()}`} fields={fields} onClose={close}
     onSave={data => save(draft => {
       const common = { ...(model ?? stamp()), updatedAt: new Date().toISOString(), name: get(data, 'name'), institution: kind === 'Cuenta' ? get(data, 'institution') : card?.institution ?? '',
         currency: model?.currency ?? get(data, 'currency'), color: kind === 'Cuenta' ? get(data, 'color') : card?.color ?? '#29485b', notes: get(data, 'notes'), archived: get(data, 'state') === 'Archivada', balance: readMoney(data, 'balance') };
       if (kind === 'Cuenta') {
-        saveInstrument(draft, kind, accountSchema.parse({ ...common, kind: get(data, 'kind'), availability: get(data, 'availability'), opening: account?.opening ?? common.balance }), get(data, 'reason'));
+        saveInstrument(draft, kind, accountSchema.parse({ ...common, kind: get(data, 'kind'), availability: get(data, 'availability'), opening: account?.opening ?? common.balance }), '');
       } else {
         const cardDetails = card ?? {
           network: 'Otra', lastFour: '', holds: 0, availabilityAdjustment: 0,
@@ -77,7 +76,7 @@ export function InstrumentEditor({ book, kind, model, close }: { book: Book; kin
         saveInstrument(draft, kind, cardSchema.parse({
           ...cardDetails, ...common, limit: readMoney(data, 'limit'),
           cutDay: Number(get(data, 'cutDay')), dueDay: Number(get(data, 'dueDay')),
-        }), get(data, 'reason'));
+        }), '');
       }
     })} />
     {account && <InstrumentDeletion book={book} record={account} close={close} />}
@@ -118,15 +117,7 @@ export function Instruments({ book, date, kind }: { book: Book; date: string; ki
     {!!archived.length && <details className="panel"><summary>{kind === 'Cuenta' ? 'Cuentas archivadas' : 'Tarjetas archivadas'} ({archived.length})</summary>
       <div className="tile-grid">{archived.map(renderRecord)}</div>
     </details>}
-    {kind === 'Cuenta' && <Adjustments book={book} ids={book.accounts.map(item => item.id)} />}
   </Page>;
-}
-function Adjustments({ book, ids, currency }: { book: Book; ids: string[]; currency?: string }) {
-  const rows = book.adjustments.filter(row => ids.includes(row.instrumentId)).slice().reverse();
-  return <section className="panel"><h2>Conciliación</h2>{rows.length ? rows.map(row => <div className="row" key={row.id}>
-    <div><strong>{row.field}</strong><p>{row.createdAt.slice(0, 10)} · {row.reason || 'Ajuste manual'}</p></div>
-    <div><Amount value={row.previous} currency={currency ?? book.accounts.find(account => account.id === row.instrumentId)?.currency} /> → <Amount value={row.next} currency={currency ?? book.accounts.find(account => account.id === row.instrumentId)?.currency} /></div>
-  </div>) : <p>Sin ajustes registrados.</p>}</section>;
 }
 export function CardDetail({ book, date }: { book: Book; date: string }) {
   const { id } = useParams();
@@ -163,6 +154,5 @@ export function CardDetail({ book, date }: { book: Book; date: string }) {
     })} />}
     <section className="panel"><h2>Movimientos de la tarjeta</h2><p>Gastos netos registrados <Amount value={charges} currency={card.currency} /> · Pagos <Amount value={payments} currency={card.currency} /></p>{related.slice().reverse().map(t =>
       <div className="row" key={t.id}><div><strong>{t.name}</strong><p>{t.date} · {t.kind}</p></div><Amount value={t.amount} currency={t.currency} /></div>)}</section>
-    <Adjustments book={book} ids={[card.id]} currency={card.currency} />
   </Page>;
 }

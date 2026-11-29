@@ -1,7 +1,7 @@
 import { occurrence } from '../domain/recurrence';
 import { useState } from 'react';
 import { assetSchema, budgetSchema, commitmentSchema, frequency, goalSchema, planSchema, stamp, transactionKinds, type Book, type Transaction } from '../domain/model';
-import { addDays, decimal, dayDifference, monthEnd, monthStart, ratioMoney, sum } from '../domain/value';
+import { addDays, dayDifference, monthEnd, monthStart, ratioMoney, sum } from '../domain/value';
 import { deleteMovement, post, settled } from '../services/ledger';
 import { budgetProgress, confirmInstallment, createPlan, events, goalRemaining, installments, newPlan } from '../services/planning';
 import { Add, Amount, choice, currencies, dateField, Editor, Empty, field, get, numberField, Page } from '../app/ui';
@@ -22,8 +22,6 @@ export function MovementEditor({ book, date, close, settlement }: { book: Book; 
   const cards = list.filter(([key]) => book.cards.some(card => card.id === key));
   const accounts = list.filter(([key]) => book.accounts.some(account => account.id === key));
   const from = ['Gasto', 'Compra', 'Pago de tarjeta', 'Transferencia', 'Comisión', 'Interés', 'Disposición', 'Compra a MSI'].includes(kind);
-  const pendingAdjustments = book.adjustments.filter(row => row.field === 'Saldo' && !book.transactions.some(t => t.matchedAdjustments.includes(row.id)))
-    .map(row => [row.id, (list.find(([id]) => id === row.instrumentId)?.[1] ?? 'Instrumento') + ' · ' + (book.settings.hidden ? '•••' : decimal(row.difference)) + ' · ' + row.createdAt.slice(0, 10)] as [string,string]);
   const to = ['Ingreso', 'Pago de tarjeta', 'Transferencia', 'Cashback', 'Ajuste', 'Disposición'].includes(kind);
   return <Editor key={kind} title={commitment ? 'Liquidar compromiso' : 'Registrar movimiento'} onClose={close} fields={[
     field('name', 'Descripción', commitment?.name), moneyField('amount', 'Importe', commitment ? commitment.amount - settled(book, commitment.id, settlement.date) : 0),
@@ -36,15 +34,10 @@ export function MovementEditor({ book, date, close, settlement }: { book: Book; 
     ...(kind === 'Compra a MSI' ? [numberField('months', 'Mensualidades', 12, 1, 120), dateField('first', 'Primer cargo', addDays(date, 30))] : []),
     choice('category', 'Categoría', book.settings.categories, commitment?.category, true), field('project', 'Negocio o proyecto', '', true),
     field('reference', 'Referencia única del banco', '', true), field('notes', 'Notas', commitment?.notes, true),
-    ...(kind !== 'Ajuste' && pendingAdjustments.length ? [
-      choice('adjustment1', 'Vincular ajuste de saldo ya registrado', pendingAdjustments, undefined, true),
-      ...(from && to ? [choice('adjustment2', 'Vincular segundo ajuste si ambos saldos se actualizaron', pendingAdjustments, undefined, true)] : []),
-    ] : []),
   ]} onSave={data => save(draft => {
     const input = { id, name: get(data, 'name'), amount: readMoney(data, 'amount'), currency: get(data, 'currency') as Transaction['currency'],
       date: get(data, 'date'), kind, from: get(data, 'from') || undefined, to: get(data, 'to') || undefined, category: get(data, 'category'),
       project: get(data, 'project'), notes: get(data, 'notes'), reference: get(data, 'reference'), cycleId: get(data, 'cycle') || undefined,
-      matchedAdjustments: [get(data, 'adjustment1'), get(data, 'adjustment2')].filter(Boolean),
       refundId: get(data, 'refund') || undefined, commitmentId: commitment?.id, occurrence: settlement?.date };
     if (kind === 'Compra a MSI') {
       const plan = planSchema.parse({ ...newPlan(), transactionId: id, name: input.name, notes: input.notes, original: input.amount, financed: input.amount,
@@ -123,18 +116,14 @@ export function Movements({ book, date }: { book: Book; date: string }) {
   const [deleting, setDeleting] = useState<string | null>(null);
   const records = book.transactions.filter(t => [t.name, t.kind, t.category, t.reference].join(' ').toLowerCase().includes(search.toLowerCase()))
     .slice().sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
-  return <Page title="Movimientos" subtitle="Registro de operaciones y conciliación bancaria.">
+  return <Page title="Movimientos" subtitle="Registro de operaciones.">
     <MovementCalculator book={book} date={date} />
     <label>Buscar<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Descripción, categoría o referencia" /></label>
     {!records.length && <Empty>{search ? 'Sin coincidencias.' : 'Los saldos iniciales se registran en Cuentas y Tarjetas. Aquí aparecen tus operaciones.'}</Empty>}
     {error && <p role="alert" className="error">{error}</p>}
     <div className="panel">{records.map(t => <div className="row" key={t.id}>
       <div><strong>{t.name}</strong><p>{t.date} · {t.kind}{t.category && ' · ' + t.category}</p><small>{t.entries.map(entry => [...book.accounts, ...book.cards].find(item => item.id === entry.instrumentId)?.name).join(' → ')}</small></div>
-      <div className="right"><strong><Amount value={t.amount} currency={t.currency} /></strong><label className="check"><input type="checkbox" checked={t.reconciled} onChange={event => {
-        const checked = event.target.checked;
-        setError('');
-        void save(draft => { const item = draft.transactions.find(item => item.id === t.id); if (!item) return; item.reconciled = checked; item.updatedAt = new Date().toISOString(); }).catch(cause => setError(cause.message));
-      }} />Conciliado</label><button type="button" className="danger movement-delete" aria-label={`Eliminar movimiento: ${t.name}`} disabled={deleting !== null} onClick={async () => {
+      <div className="right"><strong><Amount value={t.amount} currency={t.currency} /></strong><button type="button" className="danger movement-delete" aria-label={`Eliminar movimiento: ${t.name}`} disabled={deleting !== null} onClick={async () => {
         const plan = book.plans.some(item => item.transactionId === t.id);
         const confirmation = `¿Eliminar «${t.name}» del ${t.date}?` + (plan ? ' También se eliminará su plan de mensualidades.' : '');
         if (!window.confirm(confirmation)) return;

@@ -11,11 +11,18 @@ Usa Node.js 22 LTS. Ejecuta `npm ci`, `npm run build` y `npm run preview` para v
 3. Abre CreditOS desde el icono. Crea o desbloquea el perfil de esa instalación. Si el almacenamiento de Safari y el de la aplicación instalada aparecen separados, usa un respaldo cifrado para trasladar tus registros.
 4. Deja que termine la primera carga antes de activar el modo avión. Desbloquea nuevamente y prueba una consulta. Para probar la instalación desde un equipo local, sirve `dist/` por HTTPS con un certificado confiable en el iPhone y una dirección accesible desde el teléfono.
 
-## Comprobación en dispositivo físico
+## Layout de iOS y verificación
 
-- En Safari y desde la pantalla de inicio, verifica que los controles superiores quedan debajo de la barra de estado y de la Dynamic Island.
-- Comprueba que el fondo de navegación llega al borde inferior, que el indicador de inicio queda libre y que la última fila se puede desplazar entera.
-- En vertical y horizontal, prueba formularios largos con el teclado abierto, el desplazamiento dentro del registro rápido y el foco al moverte entre campos.
-- Aumenta el tamaño del texto y usa VoiceOver para verificar encabezados, campos, lectura de importes y navegación.
-- Prueba modo oscuro y claro, cerrar y reabrir, modo avión, cambio de versión y recuperación del foco tras el tiempo de bloqueo.
-- Confirma que iOS descarga y puede volver a abrir un respaldo desde Archivos.
+El layout anterior combinaba un contenedor de altura fija al viewport con un documento que también podía desplazarse. El encabezado añadía el área segura a una fila con 64 px de altura mínima. Si Safari desplazaba el documento o ajustaba el viewport visual durante la edición, la barra inferior podía quedar separada del borde visible.
+
+- `index.html` conserva `viewport-fit=cover` y la barra de estado `black-translucent`. Declara explícitamente la compatibilidad con el modo de app web de Apple.
+- `src/styles/app.css` limita el desplazamiento al panel de contenido. El encabezado y la navegación ocupan los extremos del contenedor flexible. Cada uno incorpora su área segura y pinta su propio fondo.
+- `src/app/main.tsx` ajusta la altura y el desplazamiento visual mientras el teclado reduce el espacio disponible. El aviso de actualización se muestra dentro del encabezado.
+- `playwright.config.ts` y `e2e/app.spec.ts` verifican la geometría en un viewport representativo de 440 × 956 px. WebKit verificó el final desplazable de 17 pantallas, incluido el detalle de tarjeta, y el ajuste del panel y del diálogo con el teclado. La suite de WebKit y Chromium completó 13 pruebas aplicables. Las áreas seguras y el teclado de esas pruebas son simulados. Safari de macOS tenía la automatización remota deshabilitada.
+
+## Comprobaciones pendientes en un iPhone físico
+
+- En Safari y al abrir la PWA desde la pantalla de inicio, verifica en tema claro y oscuro que la barra de estado sea legible y que la Dynamic Island quede libre. El fondo superior debe llegar al borde físico.
+- Confirma que el color de navegación llega al borde inferior y que sus botones quedan por encima del indicador de inicio, tanto en vertical como en horizontal.
+- Desplázate hasta el final de las pantallas y de los formularios largos. Abre y cierra el teclado en Movimientos y en el diálogo de registro rápido. Comprueba que el campo enfocado sea visible y que la barra vuelva al borde inferior al cerrar el teclado.
+- Prueba el texto aumentado y VoiceOver. Comprueba también la carga sin conexión, una actualización y la descarga de respaldos en Archivos.

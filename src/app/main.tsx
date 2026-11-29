@@ -21,13 +21,13 @@ function Brand() {
   return <span className="brand"><span className="brand-icon"><Activity size={19} /></span>Credit<span className="brand-accent">OS</span></span>;
 }
 
-function Update() {
+function useUpdate() {
   const busy = useVault(state => state.busy);
   const { needRefresh: [ready], updateServiceWorker } = useRegisterSW();
   return ready ? <div className="update" role="status"><span>Nueva versión disponible</span><button disabled={busy} onClick={() => void updateServiceWorker(true)}>Actualizar</button></div> : null;
 }
 
-function Startup() {
+function Startup({ update }: { update: ReactNode }) {
   const open = useVault(state => state.open);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -40,7 +40,7 @@ function Startup() {
     });
     return () => { active = false; };
   }, [attempt, open]);
-  return <main className="gate"><Brand />{error ? <>
+  return <main className="gate"><Brand />{update}{error ? <>
     <p className="error" role="alert">{error}</p>
     <button onClick={() => { setError(''); setAttempt(value => value + 1); }}>Reintentar</button>
   </> : <p role="status">Abriendo CreditOS…</p>}</main>;
@@ -58,7 +58,7 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
   </dialog>;
 }
 
-function Shell() {
+function Shell({ update }: { update: ReactNode }) {
   const session = useVault(state => state.session)!;
   const save = useVault(state => state.save);
   const busy = useVault(state => state.busy);
@@ -73,26 +73,47 @@ function Shell() {
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
+    const root = document.documentElement;
+    let frame = 0;
+    const clearKeyboard = () => {
+      delete root.dataset.keyboardOpen;
+      root.style.removeProperty('--keyboard-height');
+      root.style.removeProperty('--keyboard-offset');
+    };
     const resize = () => {
-      const focused = document.activeElement;
-      const editing = focused instanceof HTMLElement && focused.matches('input,textarea,[contenteditable=true]');
-      const keyboard = editing && viewport.scale === 1 && innerHeight - viewport.height > 120;
-      if (keyboard) document.documentElement.style.setProperty('--keyboard-height', viewport.height + 'px');
-      else document.documentElement.style.removeProperty('--keyboard-height');
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const focused = document.activeElement;
+        const editing = focused instanceof HTMLElement && focused.matches(
+          'textarea,[contenteditable="true"],input:not([type="checkbox"],[type="radio"],[type="file"],[type="color"],[type="date"])',
+        );
+        if (!editing || viewport.scale !== 1 || Math.max(innerHeight, root.clientHeight) - viewport.height <= 120) {
+          clearKeyboard();
+          return;
+        }
+        root.dataset.keyboardOpen = '';
+        root.style.setProperty('--keyboard-height', viewport.height + 'px');
+        root.style.setProperty('--keyboard-offset', viewport.offsetTop + 'px');
+      });
     };
     viewport.addEventListener('resize', resize);
+    viewport.addEventListener('scroll', resize);
+    window.addEventListener('focusin', resize);
     window.addEventListener('focusout', resize);
     return () => {
       viewport.removeEventListener('resize', resize);
+      viewport.removeEventListener('scroll', resize);
+      window.removeEventListener('focusin', resize);
       window.removeEventListener('focusout', resize);
-      document.documentElement.style.removeProperty('--keyboard-height');
+      cancelAnimationFrame(frame);
+      clearKeyboard();
     };
   }, []);
   useEffect(() => { scrolling.current?.scrollTo(0,0); }, [location.pathname]);
   useEffect(() => {
     document.documentElement.dataset.theme = book.settings.theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', book.settings.theme === 'light' ? '#f3f7f7' : '#0b0f15');
-    return () => { delete document.documentElement.dataset.theme; document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0b0f15'); };
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', book.settings.theme === 'light' ? '#f8fafa' : '#0d131c');
+    return () => { delete document.documentElement.dataset.theme; document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0d131c'); };
   }, [book.settings.theme]);
   useEffect(() => {
     const refresh = () => setDate(today(book.settings.timezone));
@@ -116,13 +137,14 @@ function Shell() {
     void save(draft => { draft.settings.onboarded = true; }).then(() => setOnboard(false)).catch(cause => setError(cause.message));
   };
   return <div className="shell">
-    <button className="skip" onClick={() => scrolling.current?.focus()}>Saltar al contenido</button>
-    <header className="top"><div className="top-inner"><Link to="/" aria-label="CreditOS, inicio"><Brand /></Link>
+    <header className="top"><div className="top-inner">
+      <button className="skip" onClick={() => scrolling.current?.focus()}>Saltar al contenido</button>
+      <Link to="/" aria-label="CreditOS, inicio"><Brand /></Link>
       <div className="toolbar">
         <button className="icon-button" disabled={busy} aria-label={book.settings.hidden ? 'Mostrar importes' : 'Ocultar importes'} onClick={() => void save(draft => { draft.settings.hidden = !draft.settings.hidden; }).catch(cause => setError(cause.message))}>{book.settings.hidden ? <EyeOff size={20} /> : <Eye size={20} />}</button>
         <Link to="/alertas" className="icon-button" aria-label="Alertas"><Bell size={20} /></Link>
         <button className="primary quick" aria-label="Registro rápido" onClick={() => setEditor(true)}><Plus size={21} /><span>Registrar</span></button>
-      </div></div></header>
+      </div></div>{update}</header>
     <main ref={scrolling} id="contenido" className="scrolling" tabIndex={-1}><div className="content">
       {error && <p role="alert" className="error">{error}</p>}
       <Routes>
@@ -148,6 +170,7 @@ function Shell() {
 
 function App() {
   const session = useVault(state => state.session);
-  return <><Update />{session ? <HashRouter><Shell key={session.id} /></HashRouter> : <Startup />}</>;
+  const update = useUpdate();
+  return session ? <HashRouter><Shell key={session.id} update={update} /></HashRouter> : <Startup update={update} />;
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

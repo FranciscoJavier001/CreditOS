@@ -7,7 +7,7 @@ import { choice, Editor, field, get, getSecret, numberField, Page, currencies } 
 import { moneyField, readMoney } from './instruments';
 import { currentBook, useVault } from '../app/session';
 
-const rules = ['Vencimientos', 'Ingresos retrasados', 'Suscripciones', 'Liquidez', 'Déficit proyectado', 'Utilización', 'Concentración', 'Conciliación', 'Saldos sin actualizar', 'Fondo de emergencia', 'Presupuesto', 'Exceso de gastos', 'Crecimiento de deuda', 'Fin de mensualidades'];
+const rules = ['Vencimientos', 'Ingresos retrasados', 'Suscripciones', 'Liquidez', 'Déficit proyectado', 'Utilización', 'Concentración', 'Saldos sin actualizar', 'Fondo de emergencia', 'Presupuesto', 'Exceso de gastos', 'Crecimiento de deuda', 'Fin de mensualidades'];
 const password = (key: string, label: string, optional = false) => ({ ...field(key, label, undefined, optional), type: 'password' });
 export function Settings({ book }: { book: Book }) {
   const save = useVault(state => state.save);

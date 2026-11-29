@@ -15,6 +15,15 @@ async function addAccount(page: Page) {
 }
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Navegación principal' });
 
+async function addCard(page: Page) {
+  await nav(page).getByRole('link', { name: 'Tarjetas' }).click();
+  await page.getByRole('button', { name: 'Nueva tarjeta' }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill('Tarjeta de prueba');
+  await page.getByLabel('Límite', { exact: true }).fill('3000');
+  await page.getByLabel('Saldo deudor (negativo si está a favor)').fill('700');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+}
+
 test('perfil, cuenta, movimiento, privacidad y persistencia', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -41,6 +50,15 @@ test('perfil, cuenta, movimiento, privacidad y persistencia', async ({ page }) =
 
 test('navegación móvil y cambio de tema', async ({ page }) => {
   await createProfile(page);
+  const movements = nav(page).getByRole('link', { name: 'Movimientos' });
+  await movements.click();
+  await expect(movements).toHaveAttribute('aria-current', 'page');
+  const lines = await movements.locator('span').evaluate(label => {
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    return range.getClientRects().length;
+  });
+  expect(lines).toBe(1);
   await nav(page).getByRole('link', { name: 'Calendario' }).click();
   await expect(page.getByRole('heading', { name: 'Calendario', exact: true })).toBeVisible();
   const boundary = await nav(page).boundingBox();
@@ -52,6 +70,88 @@ test('navegación móvil y cambio de tema', async ({ page }) => {
   await page.getByLabel('Tema', { exact: true }).selectOption('light');
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+test('respeta los bordes y permite llegar al final de cada pantalla móvil', async ({ page }, info) => {
+  test.skip(info.project.name !== 'iphone-17-pro-max', 'Geometría de 440 × 956.');
+  await createProfile(page);
+
+  await addCard(page);
+  const cardPath = await page.getByRole('link', { name: /Tarjeta de prueba/ }).getAttribute('href');
+
+  // WebKit de escritorio no reproduce los recortes físicos de iOS.
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--safe-top', '62px');
+    document.documentElement.style.setProperty('--safe-bottom', '34px');
+  });
+  const screens = [
+    ['/', 'Resumen financiero'], ['/tarjetas', 'Tarjetas'],
+    [cardPath!.slice(1), 'Tarjeta de prueba'],
+    ['/movimientos', 'Movimientos'], ['/calendario', 'Calendario'], ['/mas', 'Más'],
+    ['/cuentas', 'Cuentas'], ['/ingresos', 'Ingresos'], ['/obligaciones', 'Gastos y obligaciones'],
+    ['/mensualidades', 'Meses sin intereses'], ['/presupuestos', 'Presupuestos'],
+    ['/inversiones', 'Inversiones y patrimonio'], ['/objetivos', 'Objetivos'],
+    ['/proyecciones', 'Proyecciones'], ['/alertas', 'Alertas'],
+    ['/configuracion', 'Configuración'], ['/seguridad', 'Seguridad y respaldos'],
+  ];
+  for (const [path, heading] of screens) {
+    await page.evaluate(route => { location.hash = route; }, path);
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+    const bounds = await page.locator('.shell').evaluate(shell => {
+      const header = shell.querySelector('.top')!;
+      const toolbar = shell.querySelector('.top-inner')!;
+      const scroller = shell.querySelector('.scrolling')!;
+      const navigation = shell.querySelector('.nav')!;
+      scroller.scrollTop = scroller.scrollHeight;
+      const contentEnd = shell.querySelector('.content > :last-child')!.getBoundingClientRect().bottom;
+      return {
+        header: header.getBoundingClientRect().top,
+        toolbar: toolbar.getBoundingClientRect().top,
+        navTop: navigation.getBoundingClientRect().top,
+        navBottom: navigation.getBoundingClientRect().bottom,
+        linksBottom: navigation.firstElementChild!.getBoundingClientRect().bottom,
+        contentEnd,
+        scrollBottom: scroller.getBoundingClientRect().bottom,
+        height: innerHeight,
+      };
+    });
+    expect(bounds.header, path).toBe(0);
+    expect(bounds.toolbar, path).toBe(70);
+    expect(bounds.navBottom, path).toBeCloseTo(bounds.height, 0);
+    expect(bounds.navBottom - bounds.linksBottom, path).toBe(38);
+    expect(bounds.scrollBottom, path).toBeCloseTo(bounds.navTop, 0);
+    expect(bounds.contentEnd, path).toBeLessThanOrEqual(bounds.scrollBottom);
+  }
+});
+
+test('reduce el layout al viewport del teclado y lo restaura al salir del campo', async ({ page }, info) => {
+  test.skip(info.project.name !== 'iphone-17-pro-max', 'Viewport visual simulado.');
+  await createProfile(page);
+  await nav(page).getByRole('link', { name: 'Movimientos' }).click();
+  await page.getByLabel('Importe', { exact: true }).focus();
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: { value: 600 },
+      offsetTop: { value: 24 },
+    });
+    viewport.dispatchEvent(new Event('resize'));
+  });
+  await expect(page.locator('html')).toHaveAttribute('data-keyboard-open', '');
+  const keyboardBounds = await nav(page).evaluate(element => element.getBoundingClientRect().bottom);
+  expect(keyboardBounds).toBeCloseTo(624, 0);
+
+  await page.getByLabel('Importe', { exact: true }).blur();
+  await expect(page.locator('html[data-keyboard-open]')).toHaveCount(0);
+  const fullBounds = await nav(page).evaluate(element => element.getBoundingClientRect().bottom);
+  expect(fullBounds).toBeCloseTo(956, 0);
+
+  await page.getByRole('button', { name: 'Registro rápido' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Registro rápido' });
+  await dialog.getByLabel('Importe', { exact: true }).focus();
+  await expect(page.locator('html')).toHaveAttribute('data-keyboard-open', '');
+  const dialogBottom = await dialog.evaluate(element => element.getBoundingClientRect().bottom);
+  expect(dialogBottom).toBeLessThanOrEqual(624);
 });
 
 test('carga instalada y escritura offline después del precache', async ({ page, context }, info) => {
@@ -81,12 +181,7 @@ test('concilia un pago de tarjeta y restaura un respaldo cifrado desde la interf
   test.skip(info.project.name !== 'chromium', 'Descarga e importación se verifican en Chromium.');
   await createProfile(page);
   await addAccount(page);
-  await nav(page).getByRole('link', { name: 'Tarjetas' }).click();
-  await page.getByRole('button', { name: 'Nueva tarjeta' }).click();
-  await page.getByLabel('Nombre', { exact: true }).fill('Tarjeta de prueba');
-  await page.getByLabel('Límite', { exact: true }).fill('3000');
-  await page.getByLabel('Saldo deudor (negativo si está a favor)').fill('700');
-  await page.getByRole('button', { name: 'Guardar' }).click();
+  await addCard(page);
   await page.getByRole('link', { name: /Tarjeta de prueba/ }).click();
   await page.getByRole('button', { name: 'Registrar ciclo' }).click();
   await page.getByLabel('Saldo al corte', { exact: true }).fill('500');

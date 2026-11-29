@@ -245,16 +245,12 @@ export function alerts(book: Book, date: string): FinancialAlert[] {
     const debt = outstanding(card);
     if (card.limit && debt / card.limit * 100 >= book.settings.utilization[1]) add('Utilización', card.id, 'Advertencia', `${card.name} supera el umbral de utilización. Consulta su saldo y fecha de corte.`, debt);
     if (summary.debt && debt / summary.debt >= .75) add('Concentración', card.id, 'Preventiva', `${card.name} concentra al menos el 75 % de la deuda. Revisa sus condiciones.`, debt);
-    const unpaid = sum(book.cycles.filter(cycle => cycle.cardId === card.id && cycle.official)
-      .map(cycle => Math.max(0, sum([cycle.full, -cyclePaid(book, cycle.id)]))));
-    if (unpaid > debt) add('Conciliación', card.id + '-ciclo', 'Advertencia', `Los pagos pendientes de ${card.name} superan su deuda registrada. Confirma el saldo y la asignación de pagos.`, sum([unpaid, -debt]));
-    if (card.availabilityAdjustment) add('Conciliación', card.id, 'Informativa', `${card.name} presenta una diferencia de disponibilidad. Contrasta la cifra con el banco.`, Math.abs(card.availabilityAdjustment));
     if (dayDifference(card.updatedAt.slice(0, 10), date) > 30) add('Saldos sin actualizar', card.id, 'Preventiva', `${card.name} lleva más de 30 días sin actualizarse. Verifica el saldo.`, debt);
   }
   for (const account of book.accounts.filter(account => account.currency === currency && !account.archived)) {
     if (dayDifference(account.updatedAt.slice(0, 10), date) > 30) add('Saldos sin actualizar', account.id, 'Preventiva', `${account.name} lleva más de 30 días sin actualizarse. Verifica el saldo.`, account.balance);
     const last = book.adjustments.filter(item => item.instrumentId === account.id && item.field === 'Saldo').at(-1);
-    if (account.kind === 'Emergencia' && last && last.difference < 0 && account.balance < last.previous) add('Fondo de emergencia', last.id, 'Preventiva', 'El fondo de emergencia disminuyó tras una conciliación. Revisa el saldo restante.', account.balance);
+    if (account.kind === 'Emergencia' && last && last.difference < 0 && account.balance < last.previous) add('Fondo de emergencia', last.id, 'Preventiva', 'El fondo de emergencia disminuyó tras un ajuste de saldo. Revisa el saldo restante.', account.balance);
   }
   for (const budget of book.budgets.filter(budget => budget.currency === currency && date >= budget.start && date <= budget.end)) {
     const progress = budgetProgress(book, budget, date);
