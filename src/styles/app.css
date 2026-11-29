@@ -28,7 +28,6 @@ small,.small{font-size:.86rem;color:var(--muted)}
 .brand-icon{display:grid;place-items:center;width:2.1rem;height:2.1rem;margin-right:.5rem;border-radius:.67rem;color:var(--accent);background:var(--hero);border:1px solid var(--hero-line)}
 .brand-accent{color:var(--accent)}
 .toolbar{gap:.22rem}
-.demo-label{font-size:.78rem;color:var(--accent)}
 .nav{border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .nav>div{max-width:720px;margin:auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
 .nav a{min-height:60px;padding:.4rem .1rem;display:flex;align-items:center;justify-content:center;gap:.25rem;flex-direction:column;color:var(--muted);font-size:.82rem;text-align:center;overflow-wrap:anywhere}
@@ -87,12 +86,12 @@ textarea{resize:vertical}
 .movement-calculator .fields{grid-template-columns:1fr}
 .movement-calculator .actions>button{flex:1 1 0;min-width:0}
 .movement-delete{width:100%}
-.cards-page,.card-cycle-heading{display:grid;gap:.65rem}
-.cards-page{gap:1rem}
-.cards-page .page-heading>button,.card-cycle-heading>button{width:100%}
-.cards-page .actions>button{flex:1 1 0;min-width:0}
-.cards-page .card-cycle-row{flex-wrap:wrap}
-.card-cycle-row>button{width:100%}
+.card-cycle-heading{display:grid;gap:.65rem}
+.cards-page,.commitments-page{display:grid;gap:1rem}
+.cards-page .page-heading>button,.commitments-page .page-heading>button,.card-cycle-heading>button{width:100%}
+.cards-page .actions>button,.commitments-page .actions>button{flex:1 1 0;min-width:0}
+.card-cycle-row,.commitments-page .commitment-occurrence{flex-wrap:wrap}
+.card-cycle-row>button,.commitments-page .commitment-occurrence>button{width:100%}
 .movement-amount{font-size:1.55rem;text-align:right;font-variant-numeric:tabular-nums}
 .movement-keypad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}
 .movement-keypad button{min-height:2.65rem}

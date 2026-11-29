@@ -39,12 +39,8 @@ test('perfil, cuenta, movimiento, privacidad y persistencia', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
-test('navegación móvil, tema y aislamiento de la demostración', async ({ page }) => {
+test('navegación móvil y cambio de tema', async ({ page }) => {
   await createProfile(page);
-  await nav(page).getByRole('link', { name: 'Más' }).click();
-  await page.getByRole('button', { name: 'Abrir demostración' }).click();
-  await nav(page).getByRole('link', { name: 'Inicio' }).click();
-  await expect(page.locator('.balance')).toHaveText('$12,500.00');
   await nav(page).getByRole('link', { name: 'Calendario' }).click();
   await expect(page.getByRole('heading', { name: 'Calendario', exact: true })).toBeVisible();
   const boundary = await nav(page).boundingBox();
@@ -56,10 +52,6 @@ test('navegación móvil, tema y aislamiento de la demostración', async ({ page
   await page.getByLabel('Tema', { exact: true }).selectOption('light');
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await nav(page).getByRole('link', { name: 'Más' }).click();
-  await page.getByRole('button', { name: 'Salir de demostración' }).click();
-  await nav(page).getByRole('link', { name: 'Inicio' }).click();
-  await expect(page.locator('.balance')).toHaveText('Sin determinar');
 });
 
 test('carga instalada y escritura offline después del precache', async ({ page, context }, info) => {

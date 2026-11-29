@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, Bell, CalendarDays, CreditCard, Landmark, Wallet } from 'lucide-react';
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { type Book } from '../domain/model';
-import { addDays, addMonths, dayDifference, formatMoney, monthEnd, monthStart, sum } from '../domain/value';
+import { addDays, addMonths, dayDifference, monthEnd, monthStart, sum } from '../domain/value';
 import { summarize } from '../services/ledger';
 import { alerts, events, goalRemaining, project, type Event } from '../services/planning';
 import { Amount, Empty, Page } from '../app/ui';
@@ -18,29 +17,6 @@ export function EventRows({ list }: { list: Event[] }) {
     {event.amount !== 0 && <strong className="right"><Amount value={event.amount} /></strong>}
   </div>)}</div>;
 }
-const metrics = {
-  liquidity: 'Liquidez', worth: 'Patrimonio', debt: 'Deuda', limit: 'Límite', credit: 'Crédito disponible', utilization: 'Utilización', income: 'Ingresos', expense: 'Gastos',
-} as const;
-export function Trend({ book, date }: { book: Book; date: string }) {
-  const [period, setPeriod] = useState('30');
-  const [metric, setMetric] = useState<keyof typeof metrics>('liquidity');
-  const rows = book.snapshots.filter(snapshot => snapshot.currency === book.settings.currency && (period === 'all' || snapshot.date >= addDays(date, -Number(period))))
-    .slice().sort((a, b) => a.date.localeCompare(b.date));
-  const visible = rows.filter(row => row[metric] !== null);
-  const visualize = (value: number) => metric === 'utilization' ? value.toFixed(1) + ' %' : formatMoney(value, book.settings.currency);
-  return <section className="panel"><div className="spread wrap"><div><h2>Evolución financiera</h2><p>Historial de tus saldos registrados</p></div>
-    <select aria-label="Indicador" value={metric} onChange={e => setMetric(e.target.value as keyof typeof metrics)}>{Object.entries(metrics).map(([key, value]) => <option key={key} value={key}>{value}</option>)}</select>
-    <select aria-label="Periodo histórico" value={period} onChange={e => setPeriod(e.target.value)}>{[['7','7 días'],['30','30 días'],['90','90 días'],['183','6 meses'],['365','12 meses'],['all','Histórico']].map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></div>
-    {book.settings.hidden ? <Empty>Importes ocultos.</Empty> : visible.length < 2 ? <div className="chart-placeholder"><Activity size={26} /><p>{visible.length ? 'La gráfica aparecerá con registros de dos fechas.' : 'Todavía no hay datos para este indicador.'}</p></div> :
-      <div className="chart"><ResponsiveContainer width="100%" height={200}><AreaChart data={rows} margin={{ left: 5, right: 12, top: 12, bottom: 0 }}>
-        <CartesianGrid stroke="var(--line)" vertical={false} /><XAxis dataKey="date" tickFormatter={value => value.slice(5)} minTickGap={24} />
-        <YAxis hide /><Tooltip formatter={value => visualize(Number(value))} /><Area dataKey={metric} name={metrics[metric]} stroke="var(--accent)" fill="var(--accent)" fillOpacity={.15} type="linear" />
-        {metric === 'income' && <Area dataKey="expense" name="Gastos" stroke="#f49986" fill="#f49986" fillOpacity={.12} type="linear" />}
-      </AreaChart></ResponsiveContainer>
-      <details><summary>Ver datos históricos</summary>{rows.map(item => <div key={item.date} className="row"><span>{item.date}</span><span>{item[metric] === null ? 'Sin determinar' : visualize(item[metric])}</span></div>)}</details></div>}
-  </section>;
-}
-
 export function Dashboard({ book, date }: { book: Book; date: string }) {
   const totals = summarize(book, date);
   const upcoming = events(book, date, addDays(date, 30), date);
@@ -89,7 +65,6 @@ export function Dashboard({ book, date }: { book: Book; date: string }) {
     </div>
     <section><div className="spread"><h2>Tarjetas</h2><Link to="/tarjetas">Administrar</Link></div>
       {cards.length ? <div className="tile-grid">{cards.slice(0, 3).map(card => <CardView key={card.id} card={card} book={book} date={date} />)}</div> : <Empty>Agrega una tarjeta para consultar su deuda y crédito disponible.</Empty>}</section>
-    <Trend book={book} date={date} />
     {!!book.goals.filter(goal => goal.currency === book.settings.currency).length && <section className="panel">
       <div className="spread"><h2>Cumplimiento de objetivos</h2><Link to="/objetivos">Ver metas</Link></div>
       {book.goals.filter(goal => goal.currency === book.settings.currency).map(goal => <div className="category-row" key={goal.id}>

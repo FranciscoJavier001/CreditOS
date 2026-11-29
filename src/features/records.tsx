@@ -165,12 +165,12 @@ export function Commitments({ book, date, income }: { book: Book; date: string; 
       numberField('interval', 'Días entre ocurrencias personalizadas', item?.intervalDays ?? 30, 1, 365),
       choice('status', 'Estado', [...(income ? ['Proyectado', 'Confirmado'] : ['Pendiente', 'Programado']), ...(item && ['Recibido','Pagado'].includes(item.status) ? [item.status] : []), 'Cancelado'], item?.status),
       choice('instrument', income ? 'Cuenta de destino' : 'Método de pago', instruments(book).filter(([id]) => !income || book.accounts.some(a => a.id === id)), item?.instrumentId, true),
-      choice('category', 'Categoría', book.settings.categories, item?.category, true), field('subcategory', 'Subcategoría', item?.subcategory, true),
+      choice('category', 'Categoría', book.settings.categories, item?.category, true),
       choice('priority', 'Prioridad', ['Baja', 'Normal', 'Alta'], item?.priority ?? 'Normal'), field('notes', 'Notas', item?.notes, true),
     ]} onSave={data => save(draft => {
       const updated = commitmentSchema.parse({ ...(item ?? stamp()), updatedAt: new Date().toISOString(), name: get(data, 'name'), kind: get(data, 'kind'),
         amount: readMoney(data, 'amount'), currency: get(data, 'currency'), date: get(data, 'date'), frequency: get(data, 'frequency'), intervalDays: Number(get(data, 'interval')),
-        status: get(data, 'status'), instrumentId: get(data, 'instrument') || undefined, category: get(data, 'category'), subcategory: get(data, 'subcategory'), priority: get(data, 'priority'), notes: get(data, 'notes') });
+        status: get(data, 'status'), instrumentId: get(data, 'instrument') || undefined, category: get(data, 'category'), subcategory: item?.subcategory ?? '', priority: get(data, 'priority'), notes: get(data, 'notes') });
       const instrument = [...draft.accounts, ...draft.cards].find(instrument => instrument.id === updated.instrumentId);
       if (instrument && instrument.currency !== updated.currency) throw new Error('El método y el compromiso deben usar la misma moneda.');
       if (item && draft.transactions.some(t => t.commitmentId === item.id) && (item.date !== updated.date || item.frequency !== updated.frequency || item.intervalDays !== updated.intervalDays || item.kind !== updated.kind || item.amount !== updated.amount)) {
@@ -187,13 +187,16 @@ export function Commitments({ book, date, income }: { book: Book; date: string; 
       const open = !['Cancelado', 'Pagado', 'Recibido'].includes(item.status);
       const upcomingDate = event?.date ?? occurrence(item, 0)!;
       const applied = settled(book, item.id, upcomingDate);
-      return <article className="panel" key={item.id}><div className="spread"><span className="kicker">{item.kind}</span><button onClick={() => setEditing(item)}>Editar</button></div>
+      return <article className="panel" key={item.id}><span className="kicker">{item.kind}</span>
         <h3>{item.name}</h3><strong><Amount value={event?.amount ?? item.amount} currency={item.currency} /></strong>
         <p>{upcomingDate} · {item.frequency} · {open && applied ? 'Pagado parcialmente' : open && upcomingDate < date ? income ? 'Retrasado' : 'Vencido' : item.status}</p>
         {effective && <p>Último movimiento {effective.date}</p>}
-        {open && <button onClick={() => setSettling({ item, date: upcomingDate })}>{income ? 'Registrar abono' : 'Registrar pago'}</button>}
+        <div className="actions">
+          <button onClick={() => setEditing(item)}>Editar</button>
+          {open && <button onClick={() => setSettling({ item, date: upcomingDate })}>{income ? 'Registrar abono' : 'Registrar pago'}</button>}
+        </div>
         {open && item.frequency !== 'Única' && occurrences.length > 1 && <details><summary>Ver otras fechas pendientes</summary>
-          {occurrences.filter(record => record.date !== upcomingDate).map(record => <div className="row" key={record.id}>
+          {occurrences.filter(record => record.date !== upcomingDate).map(record => <div className="row commitment-occurrence" key={record.id}>
             <div>{record.date}<p><Amount value={record.amount} currency={item.currency} /></p></div>
             <button onClick={() => setSettling({ item, date: record.date })}>Registrar</button>
           </div>)}
