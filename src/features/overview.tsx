@@ -35,7 +35,7 @@ export function Dashboard({ book, date }: { book: Book; date: string }) {
   const dateLabel = book.settings.dateFormat === 'ISO' ? date : new Intl.DateTimeFormat('es-MX', {
     dateStyle: book.settings.dateFormat === 'Larga' ? 'long' : 'short', timeZone: 'UTC',
   }).format(new Date(date + 'T12:00:00Z'));
-  return <Page title="Resumen financiero" subtitle={dateLabel} action={<Link className="button" to="/simulador">Simulador</Link>}>
+  return <Page title="Resumen financiero" subtitle={dateLabel}>
     <section className="hero">
       <div className="spread"><span className="hero-label"><Wallet size={18} /> Liquidez real</span><span className="currency">{book.settings.currency}</span></div>
       <div className="balance"><Amount value={totals.liquidity} /></div>

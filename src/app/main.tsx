@@ -10,7 +10,7 @@ import { Page } from './ui';
 import { Dashboard, Calendar, Alerts } from '../features/overview';
 import { CardDetail, InstrumentEditor, Instruments } from '../features/instruments';
 import { Assets, Budgets, Commitments, Goals, MovementEditor, Movements, Plans } from '../features/records';
-import { Projections, Simulator } from '../features/forecasts';
+import { Projections } from '../features/forecasts';
 import { Security, Settings } from '../features/settings';
 import '../styles/app.css';
 
@@ -131,7 +131,7 @@ function Shell() {
         <Route path="/movimientos" element={<Movements {...view} />} /><Route path="/calendario" element={<Calendar {...view} />} /><Route path="/mas" element={<More />} />
         <Route path="/ingresos" element={<Commitments key="income" income {...view} />} /><Route path="/obligaciones" element={<div className="commitments-page"><Commitments key="expenses" income={false} {...view} /></div>} />
         <Route path="/mensualidades" element={<Plans {...view} />} /><Route path="/presupuestos" element={<Budgets {...view} />} /><Route path="/inversiones" element={<Assets {...view} />} />
-        <Route path="/objetivos" element={<Goals {...view} />} /><Route path="/proyecciones" element={<Projections {...view} />} /><Route path="/simulador" element={<Simulator {...view} />} />
+        <Route path="/objetivos" element={<Goals {...view} />} /><Route path="/proyecciones" element={<Projections {...view} />} />
         <Route path="/alertas" element={<Alerts {...view} />} /><Route path="/configuracion" element={<Settings book={book} />} /><Route path="/seguridad" element={<Security book={book} />} />
         <Route path="*" element={<Page title="Página no encontrada"><Link to="/">Ir a Inicio</Link></Page>} />
       </Routes>

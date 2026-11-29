@@ -2,12 +2,11 @@ import { useState } from 'react';
 import { CreditCard as CardIcon, Wallet } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { accountSchema, cardSchema, cycleSchema, stamp, type Account, type Book, type CreditCard } from '../domain/model';
-import { addDays, addMonths, decimal, parseMoney, sum } from '../domain/value';
+import { addDays, decimal, parseMoney, sum } from '../domain/value';
 import { available, cardCredit, cyclePaid, instrumentHasLinks, outstanding, removeInstrument, saveInstrument } from '../services/ledger';
 import { Add, Amount, choice, currencies, dateField, Editor, Empty, field, get, numberField, Page, type Field } from '../app/ui';
 import { useVault } from '../app/session';
-import { estimatePayoff } from '../services/payoff';
-import { events, installments } from '../services/planning';
+import { events } from '../services/planning';
 
 export const moneyField = (key: string, label: string, amount = 0, optional = false): Field => ({ key, label, value: optional && !amount ? '' : decimal(amount), type: 'money', optional });
 export const readMoney = (data: FormData, key: string) => parseMoney(get(data, key) || '0');
@@ -129,17 +128,6 @@ function Adjustments({ book, ids, currency }: { book: Book; ids: string[]; curre
     <div><Amount value={row.previous} currency={currency ?? book.accounts.find(account => account.id === row.instrumentId)?.currency} /> → <Amount value={row.next} currency={currency ?? book.accounts.find(account => account.id === row.instrumentId)?.currency} /></div>
   </div>) : <p>Sin ajustes registrados.</p>}</section>;
 }
-function CardPayoff({ principal, card, date }: { principal: number; card: CreditCard; date: string }) {
-  const [estimate, setEstimate] = useState<ReturnType<typeof estimatePayoff>>();
-  if (!principal) return null;
-  return <Editor title="Estimar liquidación de deuda revolvente" button="Calcular" fields={[moneyField('payment', 'Pago mensual previsto')]} onSave={async data => {
-    const payment = readMoney(data, 'payment');
-    if (payment <= 0) throw new Error('Ingresa un pago mensual positivo.');
-    setEstimate(estimatePayoff(principal, card.annualRate, payment, 120));
-  }}><p>Saldo estimado sujeto a intereses <Amount value={principal} currency={card.currency} />. Usa la tasa anual registrada dividida entre 12, con pagos fijos y sin compras nuevas, impuestos ni comisiones.</p>
-    {estimate && <p role="status">{estimate.payoffMonth ? `Liquidación estimada en ${estimate.payoffMonth} meses · ${addMonths(date, estimate.payoffMonth)}.` : 'Con este pago no se liquida la deuda dentro de 120 meses.'} Intereses del periodo estimado <Amount value={sum(estimate.months.map(month => month.interest))} currency={card.currency} />.</p>}
-  </Editor>;
-}
 export function CardDetail({ book, date }: { book: Book; date: string }) {
   const { id } = useParams();
   const card = book.cards.find(card => card.id === id);
@@ -149,8 +137,6 @@ export function CardDetail({ book, date }: { book: Book; date: string }) {
   if (!card) return <Page title="Tarjeta"><Empty>La tarjeta no existe.</Empty></Page>;
   const values = cycle === true ? undefined : cycle ?? undefined;
   const related = book.transactions.filter(t => t.entries.some(entry => entry.instrumentId === id));
-  const unpaidInstallments = sum(book.plans.filter(plan => plan.cardId === card.id).flatMap(plan => installments(plan)
-    .filter(item => !plan.confirmed.some(link => link.installment === item.date)).map(item => item.amount)));
   const charges = sum(related.map(t => t.expense));
   const payments = sum(related.filter(t => t.kind === 'Pago de tarjeta').map(t => t.amount));
   return <Page title={card.name} action={<button onClick={() => setEdit(true)}>Editar tarjeta</button>}>
@@ -175,7 +161,6 @@ export function CardDetail({ book, date }: { book: Book; date: string }) {
       if (draft.cycles.some(item => item.cardId === card.id && item.id !== updated.id && item.cut === updated.cut)) throw new Error('Ya existe un ciclo para esa fecha de corte.');
       draft.cycles = [...draft.cycles.filter(item => item.id !== updated.id), updated];
     })} />}
-    <CardPayoff key={card.id + ':' + card.balance + ':' + card.annualRate + ':' + unpaidInstallments} principal={Math.max(0, sum([outstanding(card), -unpaidInstallments]))} card={card} date={date} />
     <section className="panel"><h2>Movimientos de la tarjeta</h2><p>Gastos netos registrados <Amount value={charges} currency={card.currency} /> · Pagos <Amount value={payments} currency={card.currency} /></p>{related.slice().reverse().map(t =>
       <div className="row" key={t.id}><div><strong>{t.name}</strong><p>{t.date} · {t.kind}</p></div><Amount value={t.amount} currency={t.currency} /></div>)}</section>
     <Adjustments book={book} ids={[card.id]} currency={card.currency} />
