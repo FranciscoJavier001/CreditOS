@@ -103,11 +103,13 @@ test('respeta los bordes y permite llegar al final de cada pantalla móvil', asy
       const toolbar = shell.querySelector('.top-inner')!;
       const scroller = shell.querySelector('.scrolling')!;
       const navigation = shell.querySelector('.nav')!;
+      const navigationBottomBeforeScroll = navigation.getBoundingClientRect().bottom;
       scroller.scrollTop = scroller.scrollHeight;
       const contentEnd = shell.querySelector('.content > :last-child')!.getBoundingClientRect().bottom;
       return {
         header: header.getBoundingClientRect().top,
         toolbar: toolbar.getBoundingClientRect().top,
+        navigationBottomBeforeScroll,
         navTop: navigation.getBoundingClientRect().top,
         navBottom: navigation.getBoundingClientRect().bottom,
         linksBottom: navigation.firstElementChild!.getBoundingClientRect().bottom,
@@ -119,6 +121,7 @@ test('respeta los bordes y permite llegar al final de cada pantalla móvil', asy
     expect(bounds.header, path).toBe(0);
     expect(bounds.toolbar, path).toBe(98);
     expect(bounds.navBottom, path).toBeCloseTo(bounds.height, 0);
+    expect(bounds.navBottom, path).toBe(bounds.navigationBottomBeforeScroll);
     expect(bounds.navBottom - bounds.linksBottom, path).toBe(34);
     expect(bounds.scrollBottom, path).toBeCloseTo(bounds.navTop, 0);
     expect(bounds.contentEnd, path).toBeLessThanOrEqual(bounds.scrollBottom);

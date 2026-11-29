@@ -22,9 +22,9 @@ h2{font-size:1.16rem;letter-spacing:-.02em}
 h3{font-size:1.05rem}
 p{color:var(--muted);line-height:1.48}
 small,.small{font-size:.86rem;color:var(--muted)}
-.shell{display:flex;flex-direction:column;height:var(--keyboard-height,var(--viewport-height));overflow:hidden}
+.shell{position:fixed;inset:0 0 auto;display:flex;flex-direction:column;height:var(--keyboard-height,var(--viewport-height));overflow:hidden}
 :root[data-keyboard-open]{--header-extra-top:0px}
-:root[data-keyboard-open] .shell{position:relative;top:var(--keyboard-offset,0px)}
+:root[data-keyboard-open] .shell{top:var(--keyboard-offset,0px)}
 .top,.nav{flex:none;background:var(--header);padding-inline:max(.8rem,env(safe-area-inset-left,0px)) max(.8rem,env(safe-area-inset-right,0px))}
 .top{padding-top:calc(var(--safe-top) + 8px + var(--header-extra-top));padding-bottom:10px;border-bottom:1px solid var(--line)}
 .top-inner{position:relative;max-width:1120px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:.25rem}
