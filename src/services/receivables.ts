@@ -24,7 +24,7 @@ export function createReceivable(book: Book, input: Receivable, advance?: Paymen
   const debt = receivableSchema.parse(input);
   if (book.receivables.some(item => item.id === debt.id)) throw new Error('La deuda ya está registrada.');
   if (!book.people.some(person => person.id === debt.personId)) throw new Error('Selecciona una persona registrada.');
-  if (debt.canceled || debt.date > today(book.settings.timezone) || debt.due < debt.date || (debt.delivery && debt.delivery < debt.date)) throw new Error('Revisa las fechas de entrega y liquidación.');
+  if (debt.canceled || debt.date > today(book.settings.timezone) || (debt.due && debt.due < debt.date)) throw new Error('Revisa las fechas de entrega y liquidación.');
   if (debt.purchaseId && !book.transactions.some(item => item.id === debt.purchaseId && item.currency === debt.currency && item.expense > 0)) {
     throw new Error('Selecciona una compra o gasto existente en la misma moneda.');
   }
@@ -73,7 +73,7 @@ export function expectedReceipts(book: Book, debt: Receivable) {
   if (!activeReceivable(book, debt)) return [];
   const scheduled = installmentBalances(book, debt).filter(item => item.pending > 0);
   const unplanned = unplannedAmount(book, debt);
-  return (unplanned > 0 ? [...scheduled, { id: debt.id, date: debt.due, pending: unplanned }] : scheduled)
+  return (unplanned > 0 && debt.due ? [...scheduled, { id: debt.id, date: debt.due, pending: unplanned }] : scheduled)
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -81,14 +81,14 @@ export function receivableState(book: Book, debt: Receivable, date: string) {
   if (debt.canceled) return 'Cancelada';
   if (!outstandingReceivable(book, debt)) return 'Liquidada';
   const next = expectedReceipts(book, debt)[0]?.date ?? debt.due;
-  if (next < date) return 'Vencida';
-  if (next <= addDays(date, book.settings.receivableAlertDays)) return 'Próxima a vencer';
+  if (next && next < date) return 'Vencida';
+  if (next && next <= addDays(date, book.settings.receivableAlertDays)) return 'Próxima a vencer';
   return paidAmount(book, debt) ? 'Parcialmente pagada' : 'Pendiente';
 }
 
 export function addReceivableInstallment(book: Book, debtId: string, input: Pick<Installment, 'date' | 'amount' | 'notes'>) {
   const debt = requireActiveDebt(book, debtId);
-  if (input.date < debt.date || input.date > debt.due) throw new Error('La cuota debe quedar entre la creación y la fecha límite de la deuda.');
+  if (input.date < debt.date || (debt.due && input.date > debt.due)) throw new Error('La cuota debe ser posterior o igual a la creación y respetar el límite de la deuda si existe.');
   const item = receivableInstallmentSchema.parse({ ...stamp(), ...input, receivableId: debt.id });
   if (item.amount > unplannedAmount(book, debt)) throw new Error('La cuota supera el saldo pendiente por programar.');
   book.receivableInstallments.push(item);
@@ -99,7 +99,7 @@ export function rescheduleReceivableInstallment(book: Book, debtId: string, inst
   const debt = requireActiveDebt(book, debtId);
   const item = installmentBalances(book, debt).find(row => row.id === installmentId && row.pending > 0);
   const current = today(book.settings.timezone);
-  if (!item || date < current || date < debt.date || date > debt.due) throw new Error('Selecciona una fecha pendiente entre hoy y el límite de liquidación.');
+  if (!item || date < current || date < debt.date || (debt.due && date > debt.due)) throw new Error('Selecciona una fecha desde hoy que respete el límite de liquidación si existe.');
   const pending = pendingAmount ?? item.pending;
   if (pending <= 0 || pending > sum([unplannedAmount(book, debt), item.pending])) throw new Error('El importe por reprogramar supera el saldo disponible o es inválido.');
   const revised = receivableInstallmentSchema.parse({ ...item, date, notes, amount: sum([item.received, pending]), updatedAt: new Date().toISOString() });
@@ -225,14 +225,13 @@ export function validateReceivables(book: Book) {
   const reversals = new Set<string>();
   for (const debt of book.receivables) {
     const purchase = debt.purchaseId ? transactions.get(debt.purchaseId) : undefined;
-    if (!book.people.some(person => person.id === debt.personId) || debt.due < debt.date ||
-        (debt.delivery && debt.delivery < debt.date) || (debt.purchaseId && (!purchase || purchase.currency !== debt.currency || purchase.expense <= 0)) ||
+    if (!book.people.some(person => person.id === debt.personId) || (debt.due && debt.due < debt.date) || (debt.purchaseId && (!purchase || purchase.currency !== debt.currency || purchase.expense <= 0)) ||
         paidAmount(book, debt) < 0 || outstandingReceivable(book, debt) < 0 || unplannedAmount(book, debt) < 0) invalid();
     if (installmentBalances(book, debt).some(item => item.received < 0 || item.pending < 0)) invalid();
   }
   for (const item of installments.values()) {
     const debt = debts.get(item.receivableId);
-    if (!debt || item.date < debt.date || item.date > debt.due) invalid();
+    if (!debt || item.date < debt.date || (debt.due && item.date > debt.due)) invalid();
   }
   for (const payment of payments.values()) {
     const debt = debts.get(payment.receivableId);

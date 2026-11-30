@@ -23,7 +23,7 @@
 
 ## Cuentas por cobrar
 
-El saldo se deriva del precio menos los abonos válidos, incluido el anticipo, y aumenta cuando se registra una reversión. El crédito original se deriva del precio menos el anticipo válido. Una cuota programada representa un cobro esperado. El saldo pendiente sin cuota se prevé para la fecha límite de liquidación. Los cobros vencidos siguen visibles en el calendario y las alertas. Las proyecciones excluyen los cobros ya vencidos de los ingresos futuros.
+El saldo se deriva del precio menos los abonos válidos, incluido el anticipo, y aumenta cuando se registra una reversión. El crédito original se deriva del precio menos el anticipo válido. Una cuota programada representa un cobro esperado. El saldo pendiente sin cuota se prevé en la fecha límite cuando una deuda anterior tiene ese dato. Las deudas nuevas se proyectan conforme se programan sus cuotas. Los cobros vencidos siguen visibles en el calendario y las alertas. Las proyecciones excluyen los cobros ya vencidos de los ingresos futuros.
 
 Los cobros con cuenta receptora generan un solo movimiento de cuenta y se guardan en la misma operación que el abono. Un cobro convierte el activo por cobrar en efectivo registrado. La devolución del principal de un préstamo y la cobranza de una venta o servicio se muestran como cobros del saldo, con efecto en el flujo de caja. El módulo no reconoce de nuevo el ingreso de la venta o servicio. El costo y la utilidad acordada se pueden consultar en el detalle. Vincular un gasto existente conserva su movimiento original.
 

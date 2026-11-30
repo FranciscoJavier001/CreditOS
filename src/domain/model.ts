@@ -54,7 +54,7 @@ export const receivableKinds = ['Venta a crédito', 'Préstamo', 'Servicio', 'Ot
 export const personSchema = named.extend({ phone: z.string(), location: z.string(), photo: photo.optional() });
 export const receivableSchema = named.extend({
   personId: id, kind: z.enum(receivableKinds), description: z.string(), currency,
-  originalCost: amount.optional(), price: amount.positive(), date, delivery: date.optional(), due: date,
+  originalCost: amount.optional(), price: amount.positive(), date, delivery: date.optional(), due: date.optional(),
   purchaseId: id.optional(), photo: photo.optional(), canceled: z.object({ date, reason: z.string().trim().min(1) }).optional(),
 });
 export const receivableInstallmentSchema = base.extend({ receivableId: id, date, amount: amount.positive(), notes: z.string() });

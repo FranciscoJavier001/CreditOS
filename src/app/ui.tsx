@@ -1,5 +1,5 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { Plus } from 'lucide-react';
+import { useId, useRef, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
+import { Plus, X } from 'lucide-react';
 import { useVault } from './session';
 import { formatMoney } from '../domain/value';
 
@@ -14,7 +14,23 @@ export const Empty = ({ children }: { children: ReactNode }) => <div className="
 export function Add({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return <button className="primary" onClick={onClick}><Plus size={18} />{children}</button>;
 }
-export type Field = { key: string; label: string; type?: string; value?: string | number; options?: readonly (string | [string, string])[]; optional?: boolean; min?: number; max?: number };
+export type Field = { key: string; label: string; type?: string; value?: string | number; options?: readonly (string | [string, string])[]; optional?: boolean; min?: number; max?: number; maxLength?: number; pattern?: string };
+export function MoneyInput({ label, onClear, ...props }: ComponentPropsWithoutRef<'input'> & { label: string; onClear?: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return <div className="money-input">
+    <input {...props} ref={input} type="text" inputMode="decimal" />
+    <button type="button" className="icon-button" aria-label={`Borrar ${label}`} onClick={() => {
+      const element = input.current;
+      if (!element) return;
+      if (onClear) onClear();
+      else {
+        element.setRangeText('', 0, element.value.length);
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      element.focus();
+    }}><X size={18} aria-hidden="true" /></button>
+  </div>;
+}
 export function Editor({ title, fields, onSave, onClose, children, button = 'Guardar' }: {
   title: string; fields: Field[]; onSave: (data: FormData) => Promise<void>; onClose?: () => void; children?: ReactNode; button?: string;
 }) {
@@ -43,8 +59,9 @@ export function Editor({ title, fields, onSave, onClose, children, button = 'Gua
         {field.optional && <option value="">Sin seleccionar</option>}
         {field.options.map(option => typeof option === 'string' ? <option key={option}>{option}</option> : <option key={option[0]} value={option[0]}>{option[1]}</option>)}
       </select> : field.type === 'textarea' ? <textarea id={prefix + field.key} name={field.key} defaultValue={field.value} required={!field.optional} /> :
-        <input id={prefix + field.key} name={field.key} type={field.type === 'money' ? 'text' : field.type ?? 'text'} inputMode={field.type === 'money' ? 'decimal' : undefined}
-          autoComplete={field.type === 'password' ? 'off' : undefined} defaultValue={field.value} required={!field.optional} min={field.min} max={field.max} />}
+      field.type === 'money' ? <MoneyInput id={prefix + field.key} name={field.key} label={field.label} defaultValue={field.value} required={!field.optional} /> :
+        <input id={prefix + field.key} name={field.key} type={field.type ?? 'text'}
+          autoComplete={field.type === 'password' ? 'off' : undefined} defaultValue={field.value} required={!field.optional} maxLength={field.maxLength} pattern={field.pattern} min={field.min} max={field.max} />}
     </div>)}</div>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="actions"><button disabled={busy} className="primary">{busy ? 'Guardando…' : button}</button>{onClose && <button type="button" onClick={onClose} disabled={busy}>Cancelar</button>}</div>

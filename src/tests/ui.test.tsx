@@ -17,3 +17,18 @@ it('muestra errores del formulario y permite corregirlos', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
 });
+
+
+it('vacía y enfoca solamente el importe asociado a la tacha', () => {
+  const save = vi.fn(async () => {});
+  render(<Editor title="Importes" fields={[
+    { key: 'total', label: 'Total', type: 'money', value: '0.00' },
+    { key: 'advance', label: 'Anticipo', type: 'money', value: '5.00' },
+  ]} onSave={save} />);
+  const total = screen.getByLabelText('Total') as HTMLInputElement;
+  fireEvent.click(screen.getByRole('button', { name: 'Borrar Total' }));
+  expect(total.value).toBe('');
+  expect(document.activeElement).toBe(total);
+  expect((screen.getByLabelText('Anticipo') as HTMLInputElement).value).toBe('5.00');
+  expect(save).not.toHaveBeenCalled();
+});

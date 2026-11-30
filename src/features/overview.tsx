@@ -51,11 +51,8 @@ export function Dashboard({ book, date }: { book: Book; date: string }) {
         return <div className="panel metric" key={String(label)}><MetricIcon size={19} /><p>{String(label)}</p><strong><Amount value={value as number} /></strong></div>;
       })}
     </div>
-    <div className="split">
-      <section className="panel"><div className="spread"><h2>Próximos vencimientos</h2><Link to="/calendario">Calendario</Link></div><EventRows list={upcoming.filter(e => !['Corte', 'Vencimiento estimado', 'Ingreso', 'Objetivo'].includes(e.kind)).slice(0, 5)} /></section>
-      <section className="panel"><div className="spread"><h2>Alertas</h2><Link to="/alertas">Ver todas</Link></div>{priority.length ? priority.slice(0, 3).map(item => <div className="row" key={item.id}><div><strong>{item.rule}</strong><p>{item.detail}</p></div></div>) :
+    <section className="panel"><div className="spread"><h2>Alertas</h2><Link to="/alertas">Ver todas</Link></div>{priority.length ? priority.slice(0, 3).map(item => <div className="row" key={item.id}><div><strong>{item.rule}</strong><p>{item.detail}</p></div></div>) :
         <div className="chart-placeholder compact"><Bell size={21} /><p>Sin alertas activas.</p></div>}</section>
-    </div>
     <div className="split">
       <section className="panel"><h2>Crédito y flujo</h2>
         <div className="row"><Link to="/deudas">Cuentas por cobrar</Link><strong><Amount value={totals.receivables} /></strong></div>

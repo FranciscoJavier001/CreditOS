@@ -1,11 +1,11 @@
 import { occurrence } from '../domain/recurrence';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { assetSchema, budgetSchema, commitmentSchema, frequency, goalSchema, planSchema, stamp, transactionKinds, type Book, type Transaction } from '../domain/model';
 import { addDays, dayDifference, monthEnd, monthStart, ratioMoney, sum } from '../domain/value';
 import { deleteMovement, post, settled } from '../services/ledger';
 import { budgetProgress, confirmInstallment, createPlan, events, goalRemaining, installments, newPlan } from '../services/planning';
-import { Add, Amount, choice, currencies, dateField, Editor, Empty, field, get, numberField, Page } from '../app/ui';
+import { Add, Amount, choice, currencies, dateField, Editor, Empty, field, get, MoneyInput, numberField, Page } from '../app/ui';
 import { useVault } from '../app/session';
 import { moneyField, readMoney } from './instruments';
 
@@ -13,9 +13,9 @@ export function instruments(book: Book, currency?: string) {
   return [...book.accounts, ...book.cards].filter(item => !item.archived && (!currency || item.currency === currency)).map(item => [item.id, item.name + ' · ' + item.currency] as [string, string]);
 }
 type Settlement = { item: Book['commitments'][number]; date: string };
-export function MovementEditor({ book, date, close, settlement }: { book: Book; date: string; close: () => void; settlement?: Settlement }) {
+export function MovementEditor({ book, date, close, settlement, paymentCard }: { book: Book; date: string; close: () => void; settlement?: Settlement; paymentCard?: string }) {
   const commitment = settlement?.item;
-  const initial = commitment?.kind === 'Ingreso' ? 'Ingreso' : commitment && book.cards.some(c => c.id === commitment.instrumentId) ? 'Compra' : 'Gasto';
+  const initial = paymentCard ? 'Pago de tarjeta' : commitment?.kind === 'Ingreso' ? 'Ingreso' : commitment && book.cards.some(c => c.id === commitment.instrumentId) ? 'Compra' : 'Gasto';
   const [kind, setKind] = useState<Transaction['kind']>(initial);
   const save = useVault(state => state.save);
   const [id] = useState(() => crypto.randomUUID());
@@ -29,8 +29,8 @@ export function MovementEditor({ book, date, close, settlement }: { book: Book; 
     choice('currency', 'Moneda', commitment ? [commitment.currency] : currencies, commitment?.currency ?? book.settings.currency),
     dateField('date', 'Fecha efectiva', date),
     ...(from ? [choice('from', 'Origen', ['Compra', 'Disposición', 'Compra a MSI'].includes(kind) ? cards : ['Gasto', 'Transferencia', 'Pago de tarjeta'].includes(kind) ? accounts : list, commitment?.instrumentId)] : []),
-    ...(to ? [choice('to', 'Destino', kind === 'Pago de tarjeta' ? cards : ['Ingreso', 'Transferencia', 'Disposición'].includes(kind) ? accounts : list, commitment?.instrumentId)] : []),
-    ...(kind === 'Pago de tarjeta' ? [choice('cycle', 'Aplicar a ciclo', book.cycles.map(c => [c.id, (book.cards.find(card => card.id === c.cardId)?.name ?? '') + ' · ' + c.due]), undefined, true)] : []),
+    ...(to ? [choice('to', 'Destino', kind === 'Pago de tarjeta' ? cards.filter(([id]) => !paymentCard || id === paymentCard) : ['Ingreso', 'Transferencia', 'Disposición'].includes(kind) ? accounts : list, paymentCard ?? commitment?.instrumentId)] : []),
+    ...(kind === 'Pago de tarjeta' ? [choice('cycle', 'Aplicar a ciclo', book.cycles.filter(c => !paymentCard || c.cardId === paymentCard).map(c => [c.id, (book.cards.find(card => card.id === c.cardId)?.name ?? '') + ' · ' + c.due]), undefined, true)] : []),
     ...(kind === 'Reembolso' ? [choice('refund', 'Gasto original', book.transactions.filter(t => t.expense > 0 && t.kind !== 'Compra a MSI').map(t => [t.id, t.name + ' · ' + t.date]))] : []),
     ...(kind === 'Compra a MSI' ? [numberField('months', 'Mensualidades', 12, 1, 120), dateField('first', 'Primer cargo', addDays(date, 30))] : []),
     choice('category', 'Categoría', book.settings.categories, commitment?.category, true), field('project', 'Negocio o proyecto', '', true),
@@ -47,12 +47,13 @@ export function MovementEditor({ book, date, close, settlement }: { book: Book; 
       post(draft, input);
       draft.plans.push(plan);
     } else post(draft, input);
-  })}><label>Tipo de movimiento<select value={kind} onChange={event => setKind(event.target.value as Transaction['kind'])}>
+  })}>{!paymentCard && <label>Tipo de movimiento<select value={kind} onChange={event => setKind(event.target.value as Transaction['kind'])}>
     {(commitment ? commitment.kind === 'Ingreso' ? ['Ingreso'] : ['Gasto', 'Compra'] : transactionKinds).map(kind => <option key={kind}>{kind}</option>)}
-  </select></label></Editor>;
+  </select></label>}</Editor>;
 }
 function MovementCalculator({ book, date }: { book: Book; date: string }) {
   const [income, setIncome] = useState(false);
+  const amountId = useId();
   const [amount, setAmount] = useState('');
   const [saved, setSaved] = useState('');
   const [revision, setRevision] = useState(0);
@@ -91,8 +92,12 @@ function MovementCalculator({ book, date }: { book: Book; date: string }) {
         <button type="button" aria-pressed={!income} className={income ? undefined : 'primary'} onClick={() => { setIncome(false); setSaved(''); }}>Gasto</button>
         <button type="button" aria-pressed={income} className={income ? 'primary' : undefined} onClick={() => { setIncome(true); setSaved(''); }}>Ingreso</button>
       </div>
-      <label>Importe<input className="movement-amount" name="amount" inputMode="decimal" placeholder="0.00" value={amount}
-        onChange={event => { setAmount(event.target.value); setSaved(''); }} required /></label>
+      <div className="form-field">
+        <label htmlFor={amountId}>Importe</label>
+        <MoneyInput id={amountId} className="movement-amount" name="amount" label="Importe" value={amount}
+          onChange={event => { setAmount(event.target.value); setSaved(''); }}
+          onClear={() => { setAmount(''); setSaved(''); }} required />
+      </div>
       <div className="movement-keypad" role="group" aria-label="Teclado numérico">
         {['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '⌫'].map(key =>
           <button key={key} type="button" aria-label={key === '⌫' ? 'Borrar último dígito' : key === '.' ? 'Punto decimal' : undefined} onClick={() => {

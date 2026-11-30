@@ -9,7 +9,7 @@ async function addAccount(page: Page) {
   await page.getByRole('link', { name: 'Registrar cuenta' }).click();
   await page.getByRole('button', { name: 'Nueva cuenta' }).click();
   await page.getByLabel('Nombre', { exact: true }).fill('Efectivo de prueba');
-  await page.getByLabel('Saldo inicial').fill('1500.00');
+  await page.getByLabel('Saldo inicial', { exact: true }).fill('1500.00');
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByRole('heading', { name: 'Efectivo de prueba' })).toBeVisible();
 }
@@ -20,7 +20,7 @@ async function addCard(page: Page) {
   await page.getByRole('button', { name: 'Nueva tarjeta' }).click();
   await page.getByLabel('Nombre', { exact: true }).fill('Tarjeta de prueba');
   await page.getByLabel('Límite', { exact: true }).fill('3000');
-  await page.getByLabel('Saldo deudor (negativo si está a favor)').fill('700');
+  await page.getByLabel('Saldo deudor (negativo si está a favor)', { exact: true }).fill('700');
   await page.getByRole('button', { name: 'Guardar' }).click();
 }
 
@@ -30,19 +30,28 @@ test('perfil, cuenta, movimiento, privacidad y persistencia', async ({ page }) =
   await createProfile(page);
   await expect(page.getByText('Sin determinar').first()).toBeVisible();
   await addAccount(page);
-  await page.getByRole('button', { name: 'Registro rápido' }).click();
-  await page.getByLabel('Tipo de movimiento').selectOption('Ingreso');
+  await nav(page).getByRole('link', { name: 'Movimientos' }).click();
+  await page.getByRole('button', { name: 'Ingreso', exact: true }).click();
   await page.getByLabel('Descripción', { exact: true }).fill('Ingreso de prueba');
   await page.getByLabel('Importe', { exact: true }).fill('250');
-  await page.getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.getByRole('dialog', { name: 'Registro rápido' })).not.toBeVisible();
+  await page.getByLabel('¿Dónde depositas el ingreso?').selectOption({ label: 'Efectivo de prueba · Cuenta · MXN' });
+  await page.getByRole('button', { name: 'Registrar ingreso' }).click();
+  await expect(page.getByText('Ingreso registrado.')).toBeVisible();
   await nav(page).getByRole('link', { name: 'Inicio' }).click();
   await expect(page.locator('.balance')).toHaveText('$1,750.00');
-  await page.getByRole('button', { name: 'Ocultar importes' }).click();
+  const setPrivacy = async (value: 'yes' | 'no') => {
+    await nav(page).getByRole('link', { name: 'Más' }).click();
+    await page.getByRole('link', { name: 'Configuración' }).click();
+    await page.getByLabel('Importes', { exact: true }).selectOption(value);
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Preferencias guardadas.')).toBeVisible();
+    await nav(page).getByRole('link', { name: 'Inicio' }).click();
+  };
+  await setPrivacy('yes');
   await expect(page.locator('.balance')).toHaveText('••••••');
   await page.reload();
   await expect(page.locator('.balance')).toHaveText('••••••');
-  await page.getByRole('button', { name: 'Mostrar importes' }).click();
+  await setPrivacy('no');
   await expect(page.locator('.balance')).toHaveText('$1,750.00');
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
   expect(errors).toEqual([]);
@@ -177,8 +186,10 @@ test('reduce el layout al viewport del teclado y lo restaura al salir del campo'
   await expect(nav(page)).toHaveCSS('padding-bottom', '34px');
   await expect(nav(page)).toHaveCSS('position', 'fixed');
 
-  await page.getByRole('button', { name: 'Registro rápido' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Registro rápido' });
+  await addCard(page);
+  await page.getByRole('link', { name: /Tarjeta de prueba/ }).click();
+  await page.getByRole('button', { name: 'Registrar pago', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Registrar pago de tarjeta' });
   await dialog.getByLabel('Importe', { exact: true }).focus();
   await expect(page.locator('html')).toHaveAttribute('data-keyboard-open', '');
   const dialogBottom = await dialog.evaluate(element => element.getBoundingClientRect().bottom);
@@ -221,8 +232,7 @@ test('concilia un pago de tarjeta y restaura un respaldo cifrado desde la interf
   await page.getByRole('button', { name: 'Guardar' }).click();
   const cyclePanel = page.getByRole('heading', { name: 'Ciclos de facturación' }).locator('xpath=../..');
   await expect(cyclePanel.getByText('Pendiente $500.00', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: 'Registro rápido' }).click();
-  await page.getByLabel('Tipo de movimiento').selectOption('Pago de tarjeta');
+  await page.getByRole('button', { name: 'Registrar pago', exact: true }).click();
   await page.getByLabel('Descripción', { exact: true }).fill('Pago parcial');
   await page.getByLabel('Importe', { exact: true }).fill('200');
   await page.getByLabel('Aplicar a ciclo', { exact: true }).selectOption({ index: 1 });
@@ -258,21 +268,19 @@ test('registra y liquida la cámara en Deudas, con cobros vigentes después de r
   await page.getByRole('link', { name: 'Deudas' }).click();
   await page.getByRole('button', { name: 'Registrar persona' }).click();
   await page.getByLabel('Nombre', { exact: true }).fill('Ana Cámara');
-  await page.getByLabel('Teléfono con código de país').fill('525512345678');
+  await page.getByLabel('Teléfono (10 dígitos)').fill('5512345678');
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByRole('link', { name: /Ana Cámara/ })).toBeVisible();
 
   await page.getByRole('button', { name: 'Nueva deuda' }).click();
-  const creation = page.getByLabel('Fecha de creación', { exact: true });
-  const end = new Date((await creation.inputValue()) + 'T12:00:00Z');
-  const day = (offset: number) => new Date(end.getTime() + (offset - 19) * 86_400_000).toISOString().slice(0, 10);
+  const delivery = page.getByLabel('Fecha de entrega', { exact: true });
+  const end = new Date();
+  const day = (offset: number) => new Date(end.getTime() + offset * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
   const concept = 'Cámara de seguridad con memoria';
   await page.getByLabel('Concepto', { exact: true }).fill(concept);
-  await page.getByLabel('Precio total acordado').fill('2500');
-  await page.getByLabel('Anticipo recibido').fill('1230');
-  await creation.fill(day(0));
-  await page.getByLabel('Fecha y hora del anticipo').fill(day(0) + 'T12:00');
-  await page.getByLabel('Fecha límite de liquidación').fill(day(17));
+  await page.getByLabel('Costo total acordado', { exact: true }).fill('2500');
+  await page.getByLabel('Anticipo recibido', { exact: true }).fill('1230');
+  await delivery.fill(day(0));
   await page.getByLabel('Cuenta receptora del anticipo').selectOption({ label: 'Efectivo de prueba · MXN' });
   await page.getByRole('button', { name: 'Guardar' }).click();
   await page.getByRole('link', { name: new RegExp(concept) }).click();
@@ -285,7 +293,7 @@ test('registra y liquida la cámara en Deudas, con cobros vigentes después de r
       await page.getByRole('button', { name: 'Liquidar saldo restante' }).click();
       await expect(page.getByText(/Importe de la última cuota/)).toContainText('$714.00');
     } else {
-      await page.getByLabel('Importe esperado').fill(amount);
+      await page.getByLabel('Importe esperado', { exact: true }).fill(amount);
     }
     await page.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByRole('heading', { name: 'Programar cuota' })).toHaveCount(0);
@@ -294,8 +302,8 @@ test('registra y liquida la cámara en Deudas, con cobros vigentes después de r
 
   for (const [offset, amount, balance] of [[3, '100', '$1,170.00'], [10, '456', '$714.00'], [17, '714', '$0.00']] as const) {
     await page.getByRole('button', { name: 'Registrar abono' }).click();
-    await page.getByLabel('Importe recibido').fill(amount);
-    await page.getByLabel('Fecha y hora real del pago').fill(day(offset) + 'T12:00');
+    await page.getByLabel('Importe recibido', { exact: true }).fill(amount);
+    await page.getByLabel('Referencia', { exact: true }).fill('Abono ' + offset);
     await page.getByLabel('Cuenta receptora', { exact: true }).selectOption({ label: 'Efectivo de prueba · MXN' });
     await page.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.locator('.balance')).toHaveText(balance);

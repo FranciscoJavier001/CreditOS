@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
-import { Activity, Bell, CalendarDays, CreditCard, Ellipsis, Eye, EyeOff, Home, List, Plus, Settings as SettingsIcon, Shield, Wallet, X } from 'lucide-react';
+import { Activity, Bell, CalendarDays, CreditCard, Ellipsis, Home, List, Settings as SettingsIcon, Shield, Wallet, X } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { openLocalProfile } from '../database/vault';
 import { today } from '../domain/value';
@@ -65,7 +65,7 @@ function Shell({ update }: { update: ReactNode }) {
   const busy = useVault(state => state.busy);
   const { book } = session;
   const [date, setDate] = useState(() => today(book.settings.timezone));
-  const [editor, setEditor] = useState(false);
+  const [paymentCard, setPaymentCard] = useState<string>();
   const [onboard, setOnboard] = useState(() => !book.settings.onboarded && !book.accounts.length && !book.cards.length);
   const [onboardForm, setOnboardForm] = useState<'Cuenta' | 'Tarjeta' | null>(null);
   const [error, setError] = useState('');
@@ -158,28 +158,26 @@ function Shell({ update }: { update: ReactNode }) {
       <button className="skip" onClick={() => scrolling.current?.focus()}>Saltar al contenido</button>
       <Link to="/" aria-label="CreditOS, inicio"><Brand /></Link>
       <div className="toolbar">
-        <button className="icon-button" disabled={busy} aria-label={book.settings.hidden ? 'Mostrar importes' : 'Ocultar importes'} onClick={() => void save(draft => { draft.settings.hidden = !draft.settings.hidden; }).catch(cause => setError(cause.message))}>{book.settings.hidden ? <EyeOff size={20} /> : <Eye size={20} />}</button>
         <Link to="/alertas" className="icon-button" aria-label="Alertas"><Bell size={20} /></Link>
-        <button className="primary quick" aria-label="Registro rápido" onClick={() => setEditor(true)}><Plus size={21} /><span>Registrar</span></button>
       </div></div>{update}</header>
     <main ref={scrolling} id="contenido" className="scrolling" tabIndex={-1}><div className="content">
       {error && <p role="alert" className="error">{error}</p>}
       <Routes>
         <Route path="/" element={<Dashboard {...view} />} /><Route path="/tarjetas" element={<div className="cards-page"><Instruments key="cards" kind="Tarjeta" {...view} /></div>} />
-        <Route path="/tarjetas/:id" element={<div className="cards-page"><CardDetail {...view} /></div>} /><Route path="/cuentas" element={<Instruments key="accounts" kind="Cuenta" {...view} />} />
+        <Route path="/tarjetas/:id" element={<div className="cards-page"><CardDetail {...view} onRegisterPayment={setPaymentCard} /></div>} /><Route path="/cuentas" element={<Instruments key="accounts" kind="Cuenta" {...view} />} />
         <Route path="/movimientos" element={<Movements {...view} />} /><Route path="/calendario" element={<Calendar {...view} />} /><Route path="/mas" element={<More />} />
         <Route path="/ingresos" element={<Commitments key="income" income {...view} />} /><Route path="/obligaciones" element={<div className="commitments-page"><Commitments key="expenses" income={false} {...view} /></div>} />
         <Route path="/mensualidades" element={<Plans {...view} />} /><Route path="/presupuestos" element={<Budgets {...view} />} /><Route path="/inversiones" element={<Assets {...view} />} />
         <Route path="/objetivos" element={<Goals {...view} />} /><Route path="/proyecciones" element={<Projections {...view} />} />
         <Route path="/alertas" element={<Alerts {...view} />} /><Route path="/configuracion" element={<Settings book={book} />} /><Route path="/seguridad" element={<Security book={book} />} />
-        <Route path="/deudas" element={<Receivables {...view} />} />
-        <Route path="/deudas/persona/:id" element={<ReceivablePerson {...view} />} />
-        <Route path="/deudas/cobro/:id" element={<ReceivableDetail {...view} />} />
+        <Route path="/deudas" element={<div className="receivables-page"><Receivables {...view} /></div>} />
+        <Route path="/deudas/persona/:id" element={<div className="receivables-page"><ReceivablePerson {...view} /></div>} />
+        <Route path="/deudas/cobro/:id" element={<div className="receivables-page"><ReceivableDetail {...view} /></div>} />
         <Route path="*" element={<Page title="Página no encontrada"><Link to="/">Ir a Inicio</Link></Page>} />
       </Routes>
     </div></main>
     <nav ref={navigationBar} aria-label="Navegación principal" className="nav"><div>{navigation.map(([Icon,label,path]) => <NavLink end={path === '/'} key={path} to={path}><Icon size={21} /><span>{label}</span></NavLink>)}</div></nav>
-    {editor && <Dialog title="Registro rápido" close={() => setEditor(false)}><MovementEditor {...view} close={() => setEditor(false)} /></Dialog>}
+    {paymentCard && <Dialog title="Registrar pago de tarjeta" close={() => setPaymentCard(undefined)}><MovementEditor {...view} paymentCard={paymentCard} close={() => setPaymentCard(undefined)} /></Dialog>}
     {onboard && <Dialog title="Completa tu perfil" close={finishOnboarding}>
       <p>Registra tu primera cuenta y tarjeta o empieza con el perfil vacío.</p>
       {onboardForm ? <InstrumentEditor kind={onboardForm} book={book} close={() => setOnboardForm(null)} /> :

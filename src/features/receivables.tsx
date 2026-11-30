@@ -44,16 +44,23 @@ function Stat({ label, amount, currency }: { label: string; amount: number; curr
 const accounts = (book: Book, currency?: string) => book.accounts.filter(item => !item.archived && (!currency || item.currency === currency))
   .map(item => [item.id, `${item.name} · ${item.currency}`] as [string, string]);
 
+function localPhone(value = '') {
+  const number = value.replace(/\D/g, '');
+  const mexican = /^(?:521?)(\d{10})$/.exec(number);
+  return mexican?.[1] ?? number;
+}
+
 function PersonEditor({ item, close }: { item?: Person; close: () => void }) {
   const save = useVault(state => state.save);
   return <Editor title={item ? 'Editar persona' : 'Registrar persona'} onClose={close} fields={[
-    field('name', 'Nombre', item?.name), field('phone', 'Teléfono con código de país', item?.phone, true),
-    field('location', 'Ubicación o negocio', item?.location, true), note('notes', 'Notas', item?.notes), file('photo', 'Fotografía opcional'),
+    field('name', 'Nombre', item?.name), { ...field('phone', 'Teléfono (10 dígitos)', localPhone(item?.phone), true), type: 'tel', maxLength: 10, pattern: '[0-9]{10}' },
+    field('location', 'Ubicación o negocio', item?.location, true), note('notes', 'Notas', item?.notes),
   ]} onSave={async data => {
-    const image = await photo(data, 'photo');
+    const phone = get(data, 'phone');
+    if (phone && !/^\d{10}$/.test(phone)) throw new Error('El teléfono debe tener 10 dígitos.');
     await save(draft => savePerson(draft, {
-      ...(item ?? stamp()), updatedAt: new Date().toISOString(), name: get(data, 'name'), phone: get(data, 'phone'),
-      location: get(data, 'location'), notes: get(data, 'notes'), photo: image ?? item?.photo,
+      ...(item ?? stamp()), updatedAt: new Date().toISOString(), name: get(data, 'name'), phone,
+      location: get(data, 'location'), notes: get(data, 'notes'), photo: item?.photo,
     }));
   }} />;
 }
@@ -78,30 +85,21 @@ function DebtEditor({ book, date, personId, close }: View & { personId?: string;
       choice('person', 'Persona', book.people.map(item => [item.id, item.name]), personId ?? book.people[0]?.id),
       field('name', 'Concepto'), choice('kind', 'Tipo', receivableKinds),
       choice('currency', 'Moneda', currencies, book.settings.currency), note('description', 'Descripción detallada'),
-      moneyField('cost', 'Costo original', undefined, true), moneyField('price', 'Precio total acordado'),
-      moneyField('advance', 'Anticipo recibido'),
-      dateField('date', 'Fecha de creación', date), dateField('delivery', 'Fecha de entrega', undefined, true),
-      dateField('due', 'Fecha límite de liquidación', addDays(date, 30)),
-      { ...field('advanceAt', 'Fecha y hora del anticipo', localInputTime(new Date().toISOString()), true), type: 'datetime-local' },
+      moneyField('price', 'Costo total acordado'), moneyField('advance', 'Anticipo recibido'),
+      dateField('delivery', 'Fecha de entrega', undefined, true),
       choice('method', 'Método de pago inicial', paymentMethods), choice('account', 'Cuenta receptora del anticipo', accounts(book), undefined, true),
-      choice('purchase', 'Compra o gasto vinculado', book.transactions.filter(item => item.expense > 0).map(item => [
-        item.id, `${item.name} · ${item.date} · ${item.currency}`,
-      ]), undefined, true),
-      note('notes', 'Notas'), file('photo', 'Evidencia fotográfica opcional'),
+      note('notes', 'Notas'),
     ]} onSave={async data => {
-      const image = await photo(data, 'photo');
       const advance = readMoney(data, 'advance');
       if (advance < 0) throw new Error('El anticipo debe ser mayor o igual a cero.');
       const debt = receivableSchema.parse({
         ...stamp(), id, name: get(data, 'name'), personId: get(data, 'person'), kind: get(data, 'kind'), currency: get(data, 'currency'),
-        description: get(data, 'description'), originalCost: get(data, 'cost') ? readMoney(data, 'cost') : undefined,
-        price: readMoney(data, 'price'), date: get(data, 'date'), delivery: get(data, 'delivery') || undefined,
-        due: get(data, 'due'), purchaseId: get(data, 'purchase') || undefined, notes: get(data, 'notes'), photo: image,
+        description: get(data, 'description'),
+        price: readMoney(data, 'price'), date, delivery: get(data, 'delivery') || undefined,
+        notes: get(data, 'notes'),
       });
-      const advanceAt = get(data, 'advanceAt') ? new Date(get(data, 'advanceAt')) : new Date();
-      if (advance && !Number.isFinite(advanceAt.getTime())) throw new Error('Ingresa una fecha válida para el anticipo.');
       await save(draft => createReceivable(draft, debt, advance ? {
-        id: crypto.randomUUID(), amount: advance, receivedAt: advanceAt.toISOString(),
+        id: crypto.randomUUID(), amount: advance, receivedAt: new Date().toISOString(),
         method: paymentMethods.find(item => item === get(data, 'method')) ?? 'Efectivo',
         accountId: get(data, 'account') || undefined, reference: '', description: 'Anticipo inicial', photo: undefined,
       } : undefined));
@@ -290,7 +288,8 @@ function ReceiptEditor({ book, debt, original, close }: { book: Book; debt: Rece
 
 function whatsapp(phone: string, text: string, allowShare = false) {
   const number = phone.replace(/\D/g, '');
-  if (/^\d{8,15}$/.test(number)) return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+  const destination = number.length === 10 ? '52' + number : number;
+  if (/^\d{8,15}$/.test(destination)) return `https://wa.me/${destination}?text=${encodeURIComponent(text)}`;
   return allowShare ? `https://wa.me/?text=${encodeURIComponent(text)}` : undefined;
 }
 
@@ -352,7 +351,7 @@ export function ReceivableDetail({ book, date }: View) {
     <section className="panel"><h2>Datos de la deuda</h2>
       <p>Precio acordado <Amount value={debt.price} currency={debt.currency} /></p>
       {debt.originalCost !== undefined && <p>Costo original <Amount value={debt.originalCost} currency={debt.currency} /> · Utilidad acordada <Amount value={debt.price - debt.originalCost} currency={debt.currency} /></p>}
-      <p>Creación {debt.date}{debt.delivery && ` · Entrega ${debt.delivery}`} · Límite {debt.due}</p>
+      <p>Creación {debt.date}{debt.delivery && ` · Entrega ${debt.delivery}`}{debt.due && ` · Límite ${debt.due}`}</p>
       {debt.purchaseId && <p>Compra vinculada · {book.transactions.find(item => item.id === debt.purchaseId)?.name}</p>}
       {debt.description && <p>{debt.description}</p>}{debt.notes && <p>{debt.notes}</p>}
       {debt.canceled && <p>Cancelada el {debt.canceled.date} · {debt.canceled.reason}</p>}
@@ -360,7 +359,7 @@ export function ReceivableDetail({ book, date }: View) {
       <Photo src={debt.photo} label="Evidencia de la deuda" />
     </section>
     <section className="panel"><h2>Plan de pagos</h2>
-      {active && unplanned > 0 && <p className="receivable-status warning">Pendiente por programar <Amount value={unplanned} currency={debt.currency} />. El importe restante se espera en la fecha límite.</p>}
+      {active && unplanned > 0 && <p className="receivable-status warning">Pendiente por programar <Amount value={unplanned} currency={debt.currency} />{debt.due ? '. El importe restante se espera en la fecha límite.' : '. Programa una cuota para asignarle fecha.'}</p>}
       {active && unplanned > 0 && <Add onClick={() => setEditor({ kind: 'schedule' })}>Programar cuota</Add>}
       {installments.map(item => <div className="panel" key={item.id}>
         <div className="spread"><strong>{item.date}</strong><span>{debt.canceled ? 'Cancelada' : !item.pending ? 'Pagada' : item.date < date ? 'Vencida' : item.received ? 'Parcial' : 'Programada'}</span></div>

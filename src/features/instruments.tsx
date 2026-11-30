@@ -119,7 +119,7 @@ export function Instruments({ book, date, kind }: { book: Book; date: string; ki
     </details>}
   </Page>;
 }
-export function CardDetail({ book, date }: { book: Book; date: string }) {
+export function CardDetail({ book, date, onRegisterPayment }: { book: Book; date: string; onRegisterPayment: (cardId: string) => void }) {
   const { id } = useParams();
   const card = book.cards.find(card => card.id === id);
   const [edit, setEdit] = useState(false);
@@ -135,7 +135,7 @@ export function CardDetail({ book, date }: { book: Book; date: string }) {
       <p>Saldo a favor <Amount value={cardCredit(card)} currency={card.currency} /></p>
       <p>Corte día {card.cutDay} · Pago estimado día {card.dueDay}</p>{card.notes && <p>{card.notes}</p>}</div></div>
     {edit && <InstrumentEditor book={book} kind="Tarjeta" model={card} close={() => setEdit(false)} />}
-    <section className="panel"><div className="card-cycle-heading"><h2>Ciclos de facturación</h2><Add onClick={() => setCycle(true)}>Registrar ciclo</Add></div>
+    <section className="panel"><div className="card-cycle-heading"><h2>Ciclos de facturación</h2><div className="actions"><Add onClick={() => setCycle(true)}>Registrar ciclo</Add>{!card.archived && <button onClick={() => onRegisterPayment(card.id)}>Registrar pago</button>}</div></div>
       {book.cycles.filter(item => item.cardId === id).map(item => <div className="row card-cycle-row" key={item.id}><div><strong>{item.cut} · {item.official ? 'Oficial' : 'Estimado'}</strong>
         <p>Vence el {item.due} · Corte <Amount value={item.statement} currency={card.currency} /> · Mínimo <Amount value={item.minimum} currency={card.currency} /></p>
         <p>Pago para no generar intereses <Amount value={item.full} currency={card.currency} /> · Aplicado <Amount value={cyclePaid(book, item.id)} currency={card.currency} /> · Pendiente <Amount value={Math.max(0, item.full - cyclePaid(book, item.id))} currency={card.currency} /></p></div>

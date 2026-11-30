@@ -97,7 +97,7 @@ textarea{resize:vertical}
 .movement-delete{width:100%}
 .card-cycle-heading{display:grid;gap:.65rem}
 .cards-page,.commitments-page{display:grid;gap:1rem}
-.cards-page .page-heading>button,.commitments-page .page-heading>button,.card-cycle-heading>button{width:100%}
+.cards-page .page-heading>button,.commitments-page .page-heading>button{width:100%}
 .cards-page .actions>button,.commitments-page .actions>button{flex:1 1 0;min-width:0}
 .card-cycle-row,.commitments-page .commitment-occurrence{flex-wrap:wrap}
 .card-cycle-row>button,.commitments-page .commitment-occurrence>button{width:100%}
@@ -131,7 +131,7 @@ dialog{width:min(580px,calc(100% - 1.5rem));inset-block:var(--safe-top) var(--sa
 dialog::backdrop{background:#01040b9c}
 dialog .panel{margin-top:.5rem}
 .update{width:fit-content;margin:.5rem auto 0;background:var(--surface);border:1px solid var(--line);padding:.38rem .5rem;border-radius:.65rem;display:flex;align-items:center;gap:.5rem}
-@media(max-width:690px){.split{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.quick span{display:none}.quick{min-width:44px;padding:0}.content{padding-top:1.05rem}}
+@media(max-width:690px){.split{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.content{padding-top:1.05rem}}
 @media(max-width:360px){.fields{grid-template-columns:1fr}.brand-icon{display:none}.nav a{font-size:.73rem}}
 @media(prefers-reduced-motion:no-preference){button,a{transition:background .14s,border-color .14s,color .14s}}
 
@@ -140,9 +140,14 @@ dialog .panel{margin-top:.5rem}
 
 .category-row{display:grid;gap:.3rem;padding:.35rem 0}
 
+.money-input{position:relative;min-width:0}
+.money-input input{width:100%;padding-inline-end:3rem}
+.money-input button{position:absolute;inset-inline-end:0;top:50%;transform:translateY(-50%)}
 .form-field{display:grid;gap:.3rem;align-content:start;min-width:0}
 
-.receivable-actions>*{flex:1 1 0;min-width:0}
+.receivables-page{display:grid;gap:1rem}
+.receivables-page .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.receivables-page .actions>:only-child{grid-column:1/-1}
 .receivable-card{color:var(--text)}
 .receivable-card:hover{border-color:var(--accent);text-decoration:none}
 .receivable-card p{color:var(--muted)}
