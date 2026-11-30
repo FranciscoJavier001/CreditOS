@@ -1,5 +1,4 @@
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { HashRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { Activity, Bell, CalendarDays, CreditCard, Ellipsis, Eye, EyeOff, Home, List, Plus, Settings as SettingsIcon, Shield, Wallet, X } from 'lucide-react';
@@ -8,16 +7,16 @@ import { openLocalProfile } from '../database/vault';
 import { today } from '../domain/value';
 import { useVault } from './session';
 import { Page } from './ui';
-import { LayoutDiagnostics, loadedBuildId, measureViewportCSS, readDimensions, standaloneMode } from './layout-diagnostics';
 import { Dashboard, Calendar, Alerts } from '../features/overview';
 import { CardDetail, InstrumentEditor, Instruments } from '../features/instruments';
 import { Assets, Budgets, Commitments, Goals, MovementEditor, Movements, Plans } from '../features/records';
 import { Projections } from '../features/forecasts';
 import { Security, Settings } from '../features/settings';
+import { ReceivableDetail, ReceivablePerson, Receivables } from '../features/receivables';
 import '../styles/app.css';
 
 const navigation = [[Home, 'Inicio', '/'], [CreditCard, 'Tarjetas', '/tarjetas'], [List, 'Movimientos', '/movimientos'], [CalendarDays, 'Calendario', '/calendario'], [Ellipsis, 'Más', '/mas']] as const;
-const more = [[Wallet,'Cuentas','cuentas'],[List,'Gastos y obligaciones','obligaciones'],[SettingsIcon,'Configuración','configuracion'],[Shield,'Seguridad y respaldos','seguridad']] as const;
+const more = [[Wallet,'Cuentas','cuentas'],[List,'Deudas','deudas'],[List,'Gastos y obligaciones','obligaciones'],[SettingsIcon,'Configuración','configuracion'],[Shield,'Seguridad y respaldos','seguridad']] as const;
 
 function Brand() {
   return <span className="brand"><span className="brand-icon"><Activity size={19} /></span>Credit<span className="brand-accent">OS</span></span>;
@@ -49,16 +48,7 @@ function Startup({ update }: { update: ReactNode }) {
 }
 
 function More() {
-  const [diagnostics, setDiagnostics] = useState<ReturnType<typeof readDimensions> | null>(null);
-  const { search } = useLocation();
-  const mode = standaloneMode();
-  const showDiagnostics = (mode.ios && mode.active) ||
-    [location.search, search].some(query => new URLSearchParams(query).get('diagnostico') === '1');
-  return <Page title="Más">
-    <div className="menu">{more.map(([Icon,label,path]) => <Link key={path} to={'/' + path}><Icon size={21} /><span>{label}</span></Link>)}</div>
-    {showDiagnostics && <button type="button" onClick={() => setDiagnostics(readDimensions())}>Diagnóstico de pantalla</button>}
-    {diagnostics && <Dialog title="Diagnóstico de pantalla" close={() => setDiagnostics(null)}><LayoutDiagnostics initial={diagnostics} /></Dialog>}
-  </Page>;
+  return <Page title="Más"><div className="menu">{more.map(([Icon,label,path]) => <Link key={path} to={'/' + path}><Icon size={21} /><span>{label}</span></Link>)}</div></Page>;
 }
 
 function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
@@ -182,6 +172,9 @@ function Shell({ update }: { update: ReactNode }) {
         <Route path="/mensualidades" element={<Plans {...view} />} /><Route path="/presupuestos" element={<Budgets {...view} />} /><Route path="/inversiones" element={<Assets {...view} />} />
         <Route path="/objetivos" element={<Goals {...view} />} /><Route path="/proyecciones" element={<Projections {...view} />} />
         <Route path="/alertas" element={<Alerts {...view} />} /><Route path="/configuracion" element={<Settings book={book} />} /><Route path="/seguridad" element={<Security book={book} />} />
+        <Route path="/deudas" element={<Receivables {...view} />} />
+        <Route path="/deudas/persona/:id" element={<ReceivablePerson {...view} />} />
+        <Route path="/deudas/cobro/:id" element={<ReceivableDetail {...view} />} />
         <Route path="*" element={<Page title="Página no encontrada"><Link to="/">Ir a Inicio</Link></Page>} />
       </Routes>
     </div></main>
@@ -200,62 +193,4 @@ function App() {
   const update = useUpdate();
   return session ? <HashRouter><Shell key={session.id} update={update} /></HashRouter> : <Startup update={update} />;
 }
-const probePositions = [880, 890, 900, 910, 920, 930, 940, 950];
-
-function readProbeMetrics() {
-  const viewport = window.visualViewport;
-  const { dvh, safeTop, safeBottom } = measureViewportCSS();
-  const nav = document.querySelector('.shell > .nav')?.getBoundingClientRect();
-  return [
-    ['window.innerHeight', window.innerHeight],
-    ['window.screen.height', window.screen.height],
-    ['window.visualViewport.height', viewport?.height],
-    ['window.visualViewport.offsetTop', viewport?.offsetTop],
-    ['document.documentElement.clientHeight', document.documentElement.clientHeight],
-    ['Altura real de 100dvh', dvh],
-    ['safe-area-inset-top', safeTop],
-    ['safe-area-inset-bottom', safeBottom],
-    ['Nav arriba', nav?.top],
-    ['Nav abajo', nav?.bottom],
-    ['Nav ancho', nav?.width],
-    ['Nav alto', nav?.height],
-  ] as const;
-}
-
-function ViewportProbes() {
-  const sessionId = useVault(state => state.session?.id);
-  const [metrics, setMetrics] = useState<ReturnType<typeof readProbeMetrics>>();
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    let frame = 0;
-    const refresh = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => setMetrics(readProbeMetrics()));
-    };
-    refresh();
-    window.addEventListener('resize', refresh);
-    viewport?.addEventListener('resize', refresh);
-    viewport?.addEventListener('scroll', refresh);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('resize', refresh);
-      viewport?.removeEventListener('resize', refresh);
-      viewport?.removeEventListener('scroll', refresh);
-    };
-  }, [sessionId]);
-
-  return createPortal(<>
-    {probePositions.map((position, index) => (
-      <div className="viewport-probe" key={position}
-        style={{ left: `${(index + 1) * 100 / (probePositions.length + 1)}%`, top: position, backgroundColor: position <= 890 ? 'lime' : 'yellow' }} />
-    ))}
-    <div className="viewport-probe-build">
-      <div>Compilación {loadedBuildId()}</div>
-      {metrics?.map(([name, value]) => <div key={name}>{name}: {
-        typeof value === 'number' ? `${Math.round(value * 100) / 100}px` : value ?? 'No disponible'
-      }</div>)}
-    </div>
-  </>, document.body);
-}
-
-createRoot(document.getElementById('root')!).render(<StrictMode><App /><ViewportProbes /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

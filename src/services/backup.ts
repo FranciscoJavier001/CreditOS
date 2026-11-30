@@ -1,3 +1,4 @@
+import { validateReceivables } from './receivables';
 import { z } from 'zod';
 import { bookSchema, type Book } from '../domain/model';
 import { decimal } from '../domain/value';
@@ -6,10 +7,10 @@ import { derive, encryptedSchema, parameters, parametersSchema, seal, unseal, he
 const format = z.object({ format: z.literal('CreditOS'), version: z.literal(1) });
 const portable = z.discriminatedUnion('encrypted', [
   format.extend({ encrypted: z.literal(true), parameters: parametersSchema, payload: encryptedSchema }),
-  format.extend({ encrypted: z.literal(false), payload: bookSchema, digest: z.string().regex(/^[0-9a-f]{64}$/) }),
+  format.extend({ encrypted: z.literal(false), payload: z.unknown(), digest: z.string().regex(/^[0-9a-f]{64}$/) }),
 ]);
 const context = 'creditos:backup:1';
-const digest = async (book: Book) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(book)))));
+const digest = async (book: unknown) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(book)))));
 
 export async function exportBackup(book: Book, secret?: string) {
   const header = { format: 'CreditOS', version: 1 };
@@ -22,12 +23,11 @@ export async function exportBackup(book: Book, secret?: string) {
 
 export async function readBackup(source: string, secret: string): Promise<Book> {
   const result = portable.parse(JSON.parse(source));
-  const book = result.encrypted
-    ? bookSchema.parse(await unseal(await derive(secret, result.parameters), result.payload, context))
-    : result.payload;
-  if (!result.encrypted && await digest(book) !== result.digest) throw new Error('La suma de verificación no coincide.');
+  const payload = result.encrypted ? await unseal(await derive(secret, result.parameters), result.payload, context) : result.payload;
+  if (!result.encrypted && await digest(payload) !== result.digest) throw new Error('La suma de verificación no coincide.');
+  const book = bookSchema.parse(payload);
   const ids = new Set<string>();
-  for (const list of [book.accounts, book.cards, book.transactions, book.commitments, book.cycles, book.plans, book.adjustments, book.budgets, book.assets, book.goals, book.scenarios]) {
+  for (const list of [book.accounts, book.cards, book.transactions, book.commitments, book.cycles, book.plans, book.adjustments, book.budgets, book.assets, book.goals, book.scenarios, book.people, book.receivables, book.receivableInstallments, book.receivablePayments, book.receivableAudit]) {
     for (const record of list) {
       if (ids.has(record.id)) throw new Error('El respaldo contiene identificadores duplicados.');
       ids.add(record.id);
@@ -41,6 +41,7 @@ export async function readBackup(source: string, secret: string): Promise<Book> 
     references.add(reference);
   }
   validateReferences(book);
+  validateReceivables(book);
   return book;
 }
 

@@ -1,5 +1,6 @@
 import { occurrence } from '../domain/recurrence';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { assetSchema, budgetSchema, commitmentSchema, frequency, goalSchema, planSchema, stamp, transactionKinds, type Book, type Transaction } from '../domain/model';
 import { addDays, dayDifference, monthEnd, monthStart, ratioMoney, sum } from '../domain/value';
 import { deleteMovement, post, settled } from '../services/ledger';
@@ -114,6 +115,7 @@ export function Movements({ book, date }: { book: Book; date: string }) {
   const save = useVault(state => state.save);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
+  const receipts = new Map(book.receivablePayments.map(item => [item.transactionId, item]));
   const records = book.transactions.filter(t => [t.name, t.kind, t.category, t.reference].join(' ').toLowerCase().includes(search.toLowerCase()))
     .slice().sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   return <Page title="Movimientos" subtitle="Registro de operaciones.">
@@ -121,22 +123,28 @@ export function Movements({ book, date }: { book: Book; date: string }) {
     <label>Buscar<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Descripción, categoría o referencia" /></label>
     {!records.length && <Empty>{search ? 'Sin coincidencias.' : 'Los saldos iniciales se registran en Cuentas y Tarjetas. Aquí aparecen tus operaciones.'}</Empty>}
     {error && <p role="alert" className="error">{error}</p>}
-    <div className="panel">{records.map(t => <div className="row" key={t.id}>
-      <div><strong>{t.name}</strong><p>{t.date} · {t.kind}{t.category && ' · ' + t.category}</p><small>{t.entries.map(entry => [...book.accounts, ...book.cards].find(item => item.id === entry.instrumentId)?.name).join(' → ')}</small></div>
-      <div className="right"><strong><Amount value={t.amount} currency={t.currency} /></strong><button type="button" className="danger movement-delete" aria-label={`Eliminar movimiento: ${t.name}`} disabled={deleting !== null} onClick={async () => {
-        const plan = book.plans.some(item => item.transactionId === t.id);
-        const confirmation = `¿Eliminar «${t.name}» del ${t.date}?` + (plan ? ' También se eliminará su plan de mensualidades.' : '');
-        if (!window.confirm(confirmation)) return;
-        setDeleting(t.id);
-        setError('');
-        try {
-          await save(draft => deleteMovement(draft, t.id));
-        } catch (cause) {
-          setError(cause instanceof Error ? cause.message : 'No se pudo eliminar el movimiento.');
-        } finally {
-          setDeleting(null);
-        }
-      }}>Eliminar</button></div></div>)}</div>
+    <div className="panel">{records.map(t => {
+      const receipt = receipts.get(t.id);
+      return <div className="row" key={t.id}>
+        <div><strong>{t.name}</strong><p>{t.date} · {t.kind}{t.category && ' · ' + t.category}</p><small>{t.entries.map(entry => [...book.accounts, ...book.cards].find(item => item.id === entry.instrumentId)?.name).join(' → ')}</small></div>
+        <div className="right"><strong><Amount value={t.amount} currency={t.currency} /></strong>{receipt
+          ? <Link className="button movement-delete" to={'/deudas/cobro/' + receipt.receivableId}>Ver deuda</Link>
+          : <button type="button" className="danger movement-delete" aria-label={`Eliminar movimiento: ${t.name}`} disabled={deleting !== null} onClick={async () => {
+            const plan = book.plans.some(item => item.transactionId === t.id);
+            const confirmation = `¿Eliminar «${t.name}» del ${t.date}?` + (plan ? ' También se eliminará su plan de mensualidades.' : '');
+            if (!window.confirm(confirmation)) return;
+            setDeleting(t.id);
+            setError('');
+            try {
+              await save(draft => deleteMovement(draft, t.id));
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : 'No se pudo eliminar el movimiento.');
+            } finally {
+              setDeleting(null);
+            }
+          }}>Eliminar</button>}</div>
+      </div>;
+    })}</div>
   </Page>;
 }
 export function Commitments({ book, date, income }: { book: Book; date: string; income: boolean }) {

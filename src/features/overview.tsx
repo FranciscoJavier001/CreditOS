@@ -12,8 +12,10 @@ import { CardView } from './instruments';
 export function EventRows({ list }: { list: Event[] }) {
   if (!list.length) return <p className="quiet">Sin eventos en este periodo.</p>;
   return <div>{list.map(event => <div className="row event" key={event.id}>
-    <span className={'event-icon ' + (event.kind === 'Ingreso' ? 'positive' : event.kind.includes('tarjeta') ? 'warning' : '')}><CalendarDays size={17} /></span>
-    <div><strong>{event.name}</strong><p>{event.date} · {event.kind}{event.estimated ? ' · Estimado' : ''}</p></div>
+    <span className={'event-icon ' + (['Ingreso', 'Cobro esperado'].includes(event.kind) ? 'positive' : event.kind.includes('tarjeta') ? 'warning' : '')}><CalendarDays size={17} /></span>
+    <div>{event.kind === 'Cobro esperado' && event.source
+      ? <Link to={'/deudas/cobro/' + event.source}><strong>{event.name}</strong></Link>
+      : <strong>{event.name}</strong>}<p>{event.date} · {event.kind}{event.estimated ? ' · Estimado' : ''}</p></div>
     {event.amount !== 0 && <strong className="right"><Amount value={event.amount} /></strong>}
   </div>)}</div>;
 }
@@ -56,6 +58,7 @@ export function Dashboard({ book, date }: { book: Book; date: string }) {
     </div>
     <div className="split">
       <section className="panel"><h2>Crédito y flujo</h2>
+        <div className="row"><Link to="/deudas">Cuentas por cobrar</Link><strong><Amount value={totals.receivables} /></strong></div>
         {([['Crédito total', totals.limit], ['Crédito utilizado', totals.debt], ['Deuda total registrada', totals.totalDebt], ['Ingresos del mes', totals.income], ['Gastos del mes', totals.expense], ['Liquidez estimada a 30 días', projected]] as const)
           .map(([label,value]) => <div key={label} className="row"><span>{label}</span><strong><Amount value={value} /></strong></div>)}
         <div className="row"><span>Utilización global</span><strong>{book.settings.hidden ? '•••' : totals.utilization === null ? 'Sin límite registrado' : totals.utilization.toFixed(2) + ' %'}</strong></div>
@@ -91,7 +94,7 @@ export function Calendar({ book, date }: { book: Book; date: string }) {
         {Array.from({ length: startDay }, (_, index) => <span key={'blank' + index} />)}
         {Array.from({ length: dayDifference(month, monthEnd(month)) + 1 }, (_, index) => {
           const key = addDays(month, index); const items = list.filter(item => item.date === key);
-          return <button key={key} aria-label={key + (items.length ? ` · ${items.length} eventos` : '')} aria-pressed={key === selected} onClick={() => setSelected(key)}>{index + 1}{items.length > 0 && <span className={'day-dot ' + (items.some(item => item.kind === 'Pago de tarjeta') ? 'warning' : items.some(item => item.kind === 'Ingreso') ? 'positive' : '')} />}</button>;
+          return <button key={key} aria-label={key + (items.length ? ` · ${items.length} eventos` : '')} aria-pressed={key === selected} onClick={() => setSelected(key)}>{index + 1}{items.length > 0 && <span className={'day-dot ' + (items.some(item => item.kind === 'Pago de tarjeta') ? 'warning' : items.some(item => ['Ingreso', 'Cobro esperado'].includes(item.kind)) ? 'positive' : '')} />}</button>;
         })}</div><h3>{selected}</h3><EventRows list={list.filter(item => item.date === selected)} /></> : <EventRows list={horizon} />}
     </section><section className="panel"><div className="spread"><h2>Próximos días</h2><select aria-label="Días del resumen" value={range} onChange={e => setRange(Number(e.target.value))}>{[7, 15, 30, 60, 90].map(value => <option key={value} value={value}>{value} días</option>)}</select></div><p>Salidas programadas <Amount value={sum(horizon.map(e => Math.max(0, -e.cash)))} /></p><p>Entradas esperadas <Amount value={sum(horizon.map(e => Math.max(0, e.cash)))} /></p>
       {mode === 'Mes' && <EventRows list={horizon.slice(0, 10)} />}</section></div>

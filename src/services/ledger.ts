@@ -1,3 +1,4 @@
+import { receivableAsset } from './receivables';
 import { accountSchema, cardSchema, stamp, transactionSchema, type Account, type Book, type CreditCard, type Transaction, type TransactionEntry } from '../domain/model';
 import { occurrence, occurrenceIndex } from '../domain/recurrence';
 import { safe, sum, today } from '../domain/value';
@@ -65,6 +66,7 @@ type PostInput = Pick<Transaction, 'id' | 'name' | 'kind' | 'amount' | 'currency
 };
 
 export function post(book: Book, input: PostInput) {
+  if (input.kind === 'Cobro' || input.kind === 'Reversión de cobro') throw new Error('Registra los cobros desde Deudas.');
   if (book.transactions.some(t => t.id === input.id || (input.reference && t.currency === input.currency && t.reference === input.reference))) {
     throw new Error('Ya existe un movimiento con esta referencia.');
   }
@@ -156,6 +158,8 @@ export function post(book: Book, input: PostInput) {
 export function deleteMovement(book: Book, id: string) {
   const movement = book.transactions.find(item => item.id === id);
   if (!movement) return;
+  if (movement.kind === 'Cobro' || movement.kind === 'Reversión de cobro') throw new Error('Corrige este cobro desde Deudas.');
+  if (book.receivables.some(debt => debt.purchaseId === id)) throw new Error('El movimiento está vinculado a una cuenta por cobrar.');
   if (book.transactions.some(item => item.refundId === id)) {
     throw new Error('Elimina primero los reembolsos vinculados a este movimiento.');
   }
@@ -204,12 +208,14 @@ export function summarize(book: Book, date: string) {
   const debt = sum(cards.map(outstanding));
   const income = sum(period.map(t => t.income));
   const expense = sum(period.map(t => t.expense));
+  const receivables = receivableAsset(book, currency, date);
   const cashAccounts = new Set(immediate.map(account => account.id));
   const flow = sum(period.flatMap(transaction => transaction.kind === 'Ajuste' ? [] : transaction.entries
     .filter(entry => entry.kind === 'Cuenta' && cashAccounts.has(entry.instrumentId)).map(entry => entry.delta)));
   return {
     liquidity: immediate.some(account => !account.archived) ? sum(immediate.filter(account => !account.archived).map(account => account.balance)) : null,
-    worth: accounts.length || cards.length || assets.length ? sum([...accounts.map(a => a.balance), ...cards.map(c => -c.balance), ...assets.map(a => a.kind === 'Pasivo' ? -a.value : a.value)]) : null,
+    receivables,
+    worth: accounts.length || cards.length || assets.length || receivables ? sum([receivables, ...accounts.map(a => a.balance), ...cards.map(c => -c.balance), ...assets.map(a => a.kind === 'Pasivo' ? -a.value : a.value)]) : null,
     limit, debt, credit: sum(cards.filter(card => !card.archived).map(available)),
     utilization: limit ? sum(cards.filter(card => !card.archived).map(outstanding)) / limit * 100 : null,
     income, expense, flow, totalDebt: sum([debt, ...assets.filter(a => a.kind === 'Pasivo').map(a => a.value)]),

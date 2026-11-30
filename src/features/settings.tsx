@@ -7,7 +7,7 @@ import { choice, Editor, field, get, getSecret, numberField, Page, currencies } 
 import { moneyField, readMoney } from './instruments';
 import { currentBook, useVault } from '../app/session';
 
-const rules = ['Vencimientos', 'Ingresos retrasados', 'Suscripciones', 'Liquidez', 'Déficit proyectado', 'Utilización', 'Concentración', 'Saldos sin actualizar', 'Fondo de emergencia', 'Presupuesto', 'Exceso de gastos', 'Crecimiento de deuda', 'Fin de mensualidades'];
+const rules = ['Vencimientos', 'Ingresos retrasados', 'Suscripciones', 'Liquidez', 'Déficit proyectado', 'Utilización', 'Concentración', 'Saldos sin actualizar', 'Fondo de emergencia', 'Presupuesto', 'Exceso de gastos', 'Crecimiento de deuda', 'Fin de mensualidades', 'Cobros de hoy', 'Cobros de mañana', 'Cobros próximos', 'Cobros atrasados', 'Deudas vencidas', 'Deudas liquidadas'];
 const password = (key: string, label: string, optional = false) => ({ ...field(key, label, undefined, optional), type: 'password' });
 export function Settings({ book }: { book: Book }) {
   const save = useVault(state => state.save);
@@ -21,6 +21,7 @@ export function Settings({ book }: { book: Book }) {
       ...config.utilization.map((value, index) => numberField('u' + index, ['Umbral amarillo (%)','Umbral naranja (%)','Umbral rojo (%)'][index], value, 1, 100)),
       choice('goalReserves', 'Reservar el importe pendiente en la fecha objetivo', [['no','No'],['yes','Sí']], config.goalReserves ? 'yes' : 'no'),
       moneyField('investmentMonthly', 'Aportación mensual proyectada a inversiones', config.investmentMonthly),
+      numberField('receivableAlertDays', 'Anticipación de alertas de cobro (días)', config.receivableAlertDays, 1, 90),
       numberField('baseIncome', 'Ingreso base (%)', config.baseline[0], 0, 300), numberField('baseExpense', 'Gasto base (%)', config.baseline[1], 0, 300),
       ...config.assumptions.map((value, index) => numberField('a' + index, ['Ingreso conservador (%)','Gasto conservador (%)','Ingreso optimista (%)','Gasto optimista (%)'][index], value, 0, 300)),
       { ...field('categories', 'Categorías, una por línea', config.categories.join('\n'), true), type: 'textarea' },
@@ -30,6 +31,7 @@ export function Settings({ book }: { book: Book }) {
           hidden: get(data,'hidden') === 'yes', goalReserves: get(data,'goalReserves') === 'yes', investmentMonthly: readMoney(data,'investmentMonthly'), utilization: [0,1,2].map(index => Number(get(data,'u' + index))),
           baseline: [Number(get(data,'baseIncome')), Number(get(data,'baseExpense'))],
           assumptions: [0,1,2,3].map(index => Number(get(data,'a' + index))), categories: [...new Set(get(data,'categories').split('\n').map(s => s.trim()).filter(Boolean))],
+          receivableAlertDays: Number(get(data, 'receivableAlertDays')),
           disabledRules: rules.filter((_, index) => !data.has('rule' + index)) });
       });
       setSaved('Preferencias guardadas.');
@@ -90,14 +92,14 @@ export function Security({ book }: { book: Book }) {
     <Editor title="Abrir respaldo" fields={[{ key: 'file', label: 'Archivo JSON', type: 'file' }, password('secret','Secreto del respaldo cifrado',true)]} button="Validar respaldo" onSave={async data => {
       setStaged(null);
       const file = data.get('file');
-      if (!(file instanceof File) || !file.size || file.size > 50_000_000) throw new Error('Selecciona un archivo de hasta 50 MB.');
+      if (!(file instanceof File) || !file.size) throw new Error('Selecciona un archivo de respaldo.');
       setStaged(await readBackup(await file.text(), getSecret(data,'secret')));
     }} />
     {staged && <Editor title="Confirmar restauración" fields={[field('ack','Escribe RESTAURAR para reemplazar los datos')]} button="Restaurar" onClose={() => setStaged(null)} onSave={async data => {
       if (get(data,'ack') !== 'RESTAURAR') throw new Error('Confirma el reemplazo de datos.');
       await save(draft => { Object.assign(draft, staged); });
       setMessage('Respaldo restaurado.');
-    }}><p>{staged.accounts.length} cuentas · {staged.cards.length} tarjetas · {staged.transactions.length} movimientos · {staged.commitments.length} compromisos · {staged.budgets.length} presupuestos · {staged.plans.length} planes</p>
+    }}><p>{staged.accounts.length} cuentas · {staged.cards.length} tarjetas · {staged.transactions.length} movimientos · {staged.commitments.length} compromisos · {staged.budgets.length} presupuestos · {staged.plans.length} planes · {staged.people.length} personas · {staged.receivables.length} cuentas por cobrar</p>
       <p>La restauración reemplaza los datos y preferencias del perfil abierto.</p></Editor>}</>}
     <Editor title="Eliminar datos del perfil" fields={[field('ack','Escribe ELIMINAR')]} button="Eliminar perfil" onSave={async data => {
       if (get(data,'ack') !== 'ELIMINAR') throw new Error('Confirma la eliminación definitiva.');

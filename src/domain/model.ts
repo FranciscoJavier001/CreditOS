@@ -34,7 +34,7 @@ export const planSchema = named.extend({
 });
 export const transactionKinds = ['Ingreso', 'Gasto', 'Compra', 'Pago de tarjeta', 'Transferencia', 'Comisión', 'Interés', 'Reembolso', 'Cashback', 'Ajuste', 'Disposición', 'Compra a MSI'] as const;
 export const transactionSchema = named.extend({
-  kind: z.enum(transactionKinds), amount, currency, date, category: z.string(), project: z.string(),
+  kind: z.enum([...transactionKinds, 'Cobro', 'Reversión de cobro']), amount, currency, date, category: z.string(), project: z.string(),
   entries: z.array(z.object({ instrumentId: id, kind: z.enum(['Cuenta', 'Tarjeta']), delta: money })),
   income: amount, expense: money, reconciled: z.boolean(), reference: z.string(),
   commitmentId: id.optional(), occurrence: date.optional(), cycleId: id.optional(), refundId: id.optional(), matchedAdjustments: z.array(id).default([]),
@@ -48,6 +48,27 @@ export const scenarioSchema = named.extend({
   amount: money, cardId: id.optional(), months: z.number().int().min(1).max(120),
 });
 export const snapshotSchema = z.object({ date, currency, liquidity: money.nullable(), limit: amount, credit: money, debt: amount, utilization: z.number().nullable(), income: amount, expense: money, worth: money.nullable(), obligations: amount });
+const photo = z.string().max(1_400_000).regex(/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/);
+export const paymentMethods = ['Efectivo', 'Transferencia', 'Depósito', 'Tarjeta', 'Otro'] as const;
+export const receivableKinds = ['Venta a crédito', 'Préstamo', 'Servicio', 'Otro'] as const;
+export const personSchema = named.extend({ phone: z.string(), location: z.string(), photo: photo.optional() });
+export const receivableSchema = named.extend({
+  personId: id, kind: z.enum(receivableKinds), description: z.string(), currency,
+  originalCost: amount.optional(), price: amount.positive(), date, delivery: date.optional(), due: date,
+  purchaseId: id.optional(), photo: photo.optional(), canceled: z.object({ date, reason: z.string().trim().min(1) }).optional(),
+});
+export const receivableInstallmentSchema = base.extend({ receivableId: id, date, amount: amount.positive(), notes: z.string() });
+export const paymentAllocationSchema = z.object({ installmentId: id, amount: amount.positive(), expectedDate: date });
+export const receivablePaymentSchema = base.extend({
+  receivableId: id, kind: z.enum(['Anticipo', 'Abono', 'Reversión']), amount: amount.positive(),
+  receivedAt: z.iso.datetime(), method: z.enum(paymentMethods), accountId: id.optional(), transactionId: id.optional(),
+  reference: z.string(), description: z.string(), photo: photo.optional(), reverses: id.optional(),
+  allocations: z.array(paymentAllocationSchema),
+});
+export const receivableAuditSchema = base.extend({
+  receivableId: id, kind: z.enum(['Creación', 'Entrega', 'Cuota programada', 'Reprogramación', 'Cancelación']),
+  date, description: z.string(), installmentId: id.optional(), previousDate: date.optional(), expectedDate: date.optional(), amount: amount.optional(),
+});
 export const settingsSchema = z.object({
   currency, timezone: z.string().refine(value => { try { new Intl.DateTimeFormat('es-MX', { timeZone: value }); return true; } catch { return false; } }),
   theme: z.enum(['dark', 'light']), hidden: z.boolean(), lockMinutes: z.number().int().min(1).max(120),
@@ -55,13 +76,16 @@ export const settingsSchema = z.object({
   disabledRules: z.array(z.string()), reviewed: z.array(z.string()), categories: z.array(z.string()),
   assumptions: z.tuple([money, money, money, money]).refine(values => values.every(value => value >= 0 && value <= 300)),
   baseline: z.tuple([money, money]).refine(values => values.every(value => value >= 0 && value <= 300)).default([100,100]),
-  lastBackup: z.iso.datetime().nullable(), onboarded: z.boolean().default(false), goalReserves: z.boolean().default(false), investmentMonthly: amount.default(0),
+  lastBackup: z.iso.datetime().nullable(), onboarded: z.boolean().default(false), goalReserves: z.boolean().default(false), investmentMonthly: amount.default(0), receivableAlertDays: z.number().int().min(1).max(90).default(7),
 });
 export const bookSchema = z.object({
   version: z.literal(1), settings: settingsSchema, accounts: z.array(accountSchema), cards: z.array(cardSchema),
   transactions: z.array(transactionSchema), commitments: z.array(commitmentSchema), cycles: z.array(cycleSchema), plans: z.array(planSchema),
   adjustments: z.array(adjustmentSchema), budgets: z.array(budgetSchema), assets: z.array(assetSchema), goals: z.array(goalSchema),
   scenarios: z.array(scenarioSchema), snapshots: z.array(snapshotSchema),
+  people: z.array(personSchema).default([]), receivables: z.array(receivableSchema).default([]),
+  receivableInstallments: z.array(receivableInstallmentSchema).default([]),
+  receivablePayments: z.array(receivablePaymentSchema).default([]), receivableAudit: z.array(receivableAuditSchema).default([]),
 });
 export type Book = z.infer<typeof bookSchema>;
 export type Account = z.infer<typeof accountSchema>;
@@ -91,6 +115,6 @@ export const stamp = () => {
 };
 export const emptyBook = (selected: UserSettings['currency'] = 'MXN'): Book => ({
   version: 1, settings: { currency: selected, timezone: 'America/Mexico_City', theme: 'dark', hidden: false, lockMinutes: 5,
-    dateFormat: 'Corta', utilization: [30, 50, 80], disabledRules: [], reviewed: [], categories: ['Alimentación', 'Transporte', 'Vivienda', 'Salud', 'Entretenimiento', 'Servicios', 'Impuestos', 'Negocio', 'Otros'], assumptions: [85, 110, 110, 95], baseline: [100,100], lastBackup: null, onboarded: false, goalReserves: false, investmentMonthly: 0 },
-  accounts: [], cards: [], transactions: [], commitments: [], cycles: [], plans: [], adjustments: [], budgets: [], assets: [], goals: [], scenarios: [], snapshots: [],
+    dateFormat: 'Corta', utilization: [30, 50, 80], disabledRules: [], reviewed: [], categories: ['Alimentación', 'Transporte', 'Vivienda', 'Salud', 'Entretenimiento', 'Servicios', 'Impuestos', 'Negocio', 'Otros'], assumptions: [85, 110, 110, 95], baseline: [100,100], lastBackup: null, onboarded: false, goalReserves: false, investmentMonthly: 0, receivableAlertDays: 7 },
+  accounts: [], cards: [], transactions: [], commitments: [], cycles: [], plans: [], adjustments: [], budgets: [], assets: [], goals: [], scenarios: [], snapshots: [], people: [], receivables: [], receivableInstallments: [], receivablePayments: [], receivableAudit: [],
 });

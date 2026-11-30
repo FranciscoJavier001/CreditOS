@@ -1,3 +1,4 @@
+import { expectedReceipts, paidAmount, paymentsFor, receivableState } from './receivables';
 import { occurrence, occurrenceIndex } from '../domain/recurrence';
 import { stamp, type Book, type InstallmentPlan, type SimulationScenario } from '../domain/model';
 import { addDays, addMonths, dayDifference, monthEnd, monthStart, ratioMoney, sum } from '../domain/value';
@@ -77,6 +78,13 @@ export function events(book: Book, from: string, to: string, asOf = from) {
           kind: confirmed ? 'Mensualidad pagada' : 'Mensualidad', estimated: !confirmed, cash: projected ? -payment.amount : 0, debt: projected ? -payment.amount : 0 });
       }
     }
+  }
+  for (const debt of book.receivables.filter(item => item.currency === currency)) {
+    const person = book.people.find(item => item.id === debt.personId);
+    for (const receipt of expectedReceipts(book, debt)) append({
+      id: receipt.id, source: debt.id, name: person ? `${debt.name} · ${person.name}` : debt.name,
+      date: receipt.date, amount: receipt.pending, kind: 'Cobro esperado', estimated: true, cash: receipt.pending, debt: 0,
+    });
   }
   for (const goal of book.goals.filter(goal => goal.currency === currency)) {
     append({ id: goal.id, name: goal.name, date: goal.date, amount: goalRemaining(book, goal.id), kind: 'Objetivo', estimated: true, cash: book.settings.goalReserves ? -goalRemaining(book, goal.id) : 0, debt: 0 });
@@ -236,6 +244,22 @@ export function alerts(book: Book, date: string): FinancialAlert[] {
     if (event.kind === 'Pago de tarjeta') add('Vencimientos', event.id, event.date < date ? 'Crítica' : 'Advertencia', `${event.name} tiene un pago con fecha ${event.date}. Consulta el estado de cuenta antes de pagarlo.`, event.amount);
     if (event.kind === 'Ingreso' && event.date < date) add('Ingresos retrasados', event.id, 'Preventiva', `${event.name} sigue pendiente desde ${event.date}. Revisa su fecha o registra el abono.`, event.amount);
     if (event.kind === 'Suscripción' && event.date >= date) add('Suscripciones', event.id, 'Informativa', `${event.name} se cobrará el ${event.date}. Revisa el método de pago.`, event.amount);
+  }
+  const horizon = addDays(date, book.settings.receivableAlertDays);
+  for (const debt of book.receivables.filter(item => item.currency === currency)) {
+    for (const receipt of expectedReceipts(book, debt)) {
+      if (receipt.date > horizon) continue;
+      const rule = receipt.date < date ? 'Cobros atrasados' : receipt.date === date ? 'Cobros de hoy' :
+        receipt.date === addDays(date, 1) ? 'Cobros de mañana' : 'Cobros próximos';
+      add(rule, receipt.id + receipt.date, receipt.date < date ? 'Advertencia' : 'Informativa',
+        `${debt.name} · Cobro esperado el ${receipt.date}.`, receipt.pending);
+    }
+    const state = receivableState(book, debt, date);
+    if (state === 'Vencida') add('Deudas vencidas', debt.id, 'Advertencia', `${debt.name} tiene saldo vencido.`);
+    if (state === 'Liquidada') {
+      const last = paymentsFor(book, debt).at(-1);
+      add('Deudas liquidadas', debt.id + (last?.id ?? ''), 'Informativa', `${debt.name} se liquidó.`, paidAmount(book, debt));
+    }
   }
   const due = sum(upcoming.filter(event => event.date >= date || event.kind === 'Pago de tarjeta').map(event => Math.max(0, -event.cash)));
   if (summary.liquidity !== null && summary.liquidity < due) add('Liquidez', date, 'Crítica', 'La liquidez registrada no cubre los pagos próximos y vencidos. Revisa los vencimientos y sus importes.', sum([due, -summary.liquidity]));

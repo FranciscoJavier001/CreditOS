@@ -91,7 +91,7 @@ test('respeta los bordes y permite llegar al final de cada pantalla móvil', asy
     [cardPath!.slice(1), 'Tarjeta de prueba'],
     ['/movimientos', 'Movimientos'], ['/calendario', 'Calendario'], ['/mas', 'Más'],
     ['/cuentas', 'Cuentas'], ['/ingresos', 'Ingresos'], ['/obligaciones', 'Gastos y obligaciones'],
-    ['/mensualidades', 'Meses sin intereses'], ['/presupuestos', 'Presupuestos'],
+    ['/mensualidades', 'Meses sin intereses'], ['/presupuestos', 'Presupuestos'], ['/deudas', 'Deudas'],
     ['/inversiones', 'Inversiones y patrimonio'], ['/objetivos', 'Objetivos'],
     ['/proyecciones', 'Proyecciones'], ['/alertas', 'Alertas'],
     ['/configuracion', 'Configuración'], ['/seguridad', 'Seguridad y respaldos'],
@@ -185,32 +185,6 @@ test('reduce el layout al viewport del teclado y lo restaura al salir del campo'
   expect(dialogBottom).toBeLessThanOrEqual(624);
 });
 
-test('muestra el diagnóstico bajo demanda y detecta el modo instalado de iOS', async ({ page }, info) => {
-  test.skip(!['chromium', 'iphone-17-pro-max'].includes(info.project.name), 'Comparación en Chromium y WebKit.');
-  await createProfile(page);
-  await nav(page).getByRole('link', { name: 'Más' }).click();
-  const trigger = page.getByRole('button', { name: 'Diagnóstico de pantalla' });
-  await expect(trigger).toHaveCount(0);
-
-  await page.goto('/?diagnostico=1#/mas');
-  await trigger.click();
-  const dialog = page.getByRole('dialog', { name: 'Diagnóstico de pantalla' });
-  const line = (label: string) => dialog.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd');
-  await expect(line('Standalone detectado')).toHaveText('No');
-  await expect(line('Compilación (JS)')).toHaveText(/index-[\w-]+\.js/);
-  await expect(line('CSS cargado')).toHaveText(/index-[\w-]+\.css/);
-  await expect(line('Área segura superior / inferior')).toHaveText('0px / 0px');
-
-  if (info.project.name === 'iphone-17-pro-max') {
-    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
-    await page.goto('/#/mas');
-    await trigger.click();
-    await expect(line('Standalone detectado')).toHaveText('Sí');
-    await expect(line('Detección')).toContainText('navigator.standalone sí');
-    await expect(line('Borde inferior de los botones')).not.toHaveText('No disponible');
-  }
-});
-
 test('carga instalada y escritura offline después del precache', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'chromium', 'Control del modo offline y del service worker en Chromium.');
   await createProfile(page);
@@ -274,4 +248,62 @@ test('concilia un pago de tarjeta y restaura un respaldo cifrado desde la interf
   await expect(page.getByRole('status').filter({ hasText: 'Respaldo restaurado.' })).toBeVisible();
   await nav(page).getByRole('link', { name: 'Inicio' }).click();
   await expect(page.locator('.balance')).toHaveText('$1,300.00');
+});
+
+test('registra y liquida la cámara en Deudas, con cobros vigentes después de recargar', async ({ page }, info) => {
+  test.skip(info.project.name !== 'iphone-17-pro-max', 'Flujo de cuentas por cobrar en WebKit móvil.');
+  await createProfile(page);
+  await addAccount(page);
+  await nav(page).getByRole('link', { name: 'Más' }).click();
+  await page.getByRole('link', { name: 'Deudas' }).click();
+  await page.getByRole('button', { name: 'Registrar persona' }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill('Ana Cámara');
+  await page.getByLabel('Teléfono con código de país').fill('525512345678');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByRole('link', { name: /Ana Cámara/ })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Nueva deuda' }).click();
+  const creation = page.getByLabel('Fecha de creación', { exact: true });
+  const end = new Date((await creation.inputValue()) + 'T12:00:00Z');
+  const day = (offset: number) => new Date(end.getTime() + (offset - 19) * 86_400_000).toISOString().slice(0, 10);
+  const concept = 'Cámara de seguridad con memoria';
+  await page.getByLabel('Concepto', { exact: true }).fill(concept);
+  await page.getByLabel('Precio total acordado').fill('2500');
+  await page.getByLabel('Anticipo recibido').fill('1230');
+  await creation.fill(day(0));
+  await page.getByLabel('Fecha y hora del anticipo').fill(day(0) + 'T12:00');
+  await page.getByLabel('Fecha límite de liquidación').fill(day(17));
+  await page.getByLabel('Cuenta receptora del anticipo').selectOption({ label: 'Efectivo de prueba · MXN' });
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByRole('link', { name: new RegExp(concept) }).click();
+  await expect(page.locator('.balance')).toHaveText('$1,270.00');
+
+  for (const [offset, amount] of [[3, '100'], [10, '456'], [17, '714']] as const) {
+    await page.getByRole('button', { name: 'Programar cuota' }).click();
+    await page.getByLabel('Fecha personalizada', { exact: true }).fill(day(offset));
+    if (offset === 17) {
+      await page.getByRole('button', { name: 'Liquidar saldo restante' }).click();
+      await expect(page.getByText(/Importe de la última cuota/)).toContainText('$714.00');
+    } else {
+      await page.getByLabel('Importe esperado').fill(amount);
+    }
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByRole('heading', { name: 'Programar cuota' })).toHaveCount(0);
+  }
+  await expect(page.getByText(/Pendiente por programar/)).toHaveCount(0);
+
+  for (const [offset, amount, balance] of [[3, '100', '$1,170.00'], [10, '456', '$714.00'], [17, '714', '$0.00']] as const) {
+    await page.getByRole('button', { name: 'Registrar abono' }).click();
+    await page.getByLabel('Importe recibido').fill(amount);
+    await page.getByLabel('Fecha y hora real del pago').fill(day(offset) + 'T12:00');
+    await page.getByLabel('Cuenta receptora', { exact: true }).selectOption({ label: 'Efectivo de prueba · MXN' });
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.locator('.balance')).toHaveText(balance);
+  }
+
+  await page.reload();
+  await expect(page.getByText('Liquidada · Saldo pendiente')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Compartir comprobante' })).toHaveCount(4);
+  await nav(page).getByRole('link', { name: 'Inicio' }).click();
+  await expect(page.locator('.balance')).toHaveText('$4,000.00');
 });

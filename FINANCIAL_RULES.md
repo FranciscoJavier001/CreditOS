@@ -20,3 +20,13 @@
 - Si ya actualizaste un saldo informado, puedes vincular el ajuste con un movimiento posterior cuando coinciden instrumento e importe firmado. El apunte queda documentado y el saldo ajustado se conserva. Solo se admite un vínculo por ajuste.
 - La liquidez actual utiliza cuentas activas de disponibilidad inmediata. Archivar una cuenta conserva su saldo registrado a efectos patrimoniales.
 - La estimación de liquidación por tarjeta usa pagos mensuales fijos. Calcula el interés con la tasa anual nominal dividida entre 12 y excluye las mensualidades pendientes registradas del principal estimado. Es independiente de la proyección general.
+
+## Cuentas por cobrar
+
+El saldo se deriva del precio menos los abonos válidos, incluido el anticipo, y aumenta cuando se registra una reversión. El crédito original se deriva del precio menos el anticipo válido. Una cuota programada representa un cobro esperado. El saldo pendiente sin cuota se prevé para la fecha límite de liquidación. Los cobros vencidos siguen visibles en el calendario y las alertas. Las proyecciones excluyen los cobros ya vencidos de los ingresos futuros.
+
+Los cobros con cuenta receptora generan un solo movimiento de cuenta y se guardan en la misma operación que el abono. Un cobro convierte el activo por cobrar en efectivo registrado. La devolución del principal de un préstamo y la cobranza de una venta o servicio se muestran como cobros del saldo, con efecto en el flujo de caja. El módulo no reconoce de nuevo el ingreso de la venta o servicio. El costo y la utilidad acordada se pueden consultar en el detalle. Vincular un gasto existente conserva su movimiento original.
+
+Una reprogramación conserva la fecha prevista original de las asignaciones ya cobradas. Una corrección guarda una reversión y un nuevo cobro. Una cancelación retira el saldo del patrimonio y de los cobros esperados, y conserva el motivo y los pagos previos. Los pagos mayores al saldo se rechazan. La referencia y los datos del cobro permiten detectar repeticiones.
+
+Las fotografías opcionales se guardan en la bóveda local, junto con el resto del libro. Cada archivo admite hasta 1 MB en JPG, PNG, WebP o GIF. WhatsApp se abre como borrador por acción explícita. Las alertas se calculan cuando se consulta CreditOS.
