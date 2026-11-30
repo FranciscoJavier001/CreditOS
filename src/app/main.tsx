@@ -8,7 +8,7 @@ import { openLocalProfile } from '../database/vault';
 import { today } from '../domain/value';
 import { useVault } from './session';
 import { Page } from './ui';
-import { LayoutDiagnostics, loadedBuildId, readDimensions, standaloneMode } from './layout-diagnostics';
+import { LayoutDiagnostics, loadedBuildId, measureViewportCSS, readDimensions, standaloneMode } from './layout-diagnostics';
 import { Dashboard, Calendar, Alerts } from '../features/overview';
 import { CardDetail, InstrumentEditor, Instruments } from '../features/instruments';
 import { Assets, Budgets, Commitments, Goals, MovementEditor, Movements, Plans } from '../features/records';
@@ -200,13 +200,54 @@ function App() {
   const update = useUpdate();
   return session ? <HashRouter><Shell key={session.id} update={update} /></HashRouter> : <Startup update={update} />;
 }
+const probePositions = [96, 96.25, 96.50, 96.75, 97, 97.25, 97.50, 97.75, 98];
+
+function readProbeMetrics() {
+  const viewport = window.visualViewport;
+  const { dvh, safeBottom } = measureViewportCSS();
+  return [
+    ['window.innerHeight', window.innerHeight],
+    ['window.screen.height', window.screen.height],
+    ['window.visualViewport.height', viewport?.height],
+    ['window.visualViewport.offsetTop', viewport?.offsetTop],
+    ['document.documentElement.clientHeight', document.documentElement.clientHeight],
+    ['Altura real de 100dvh', dvh],
+    ['safe-area-inset-bottom', safeBottom],
+  ] as const;
+}
+
 function ViewportProbes() {
+  const [metrics, setMetrics] = useState<ReturnType<typeof readProbeMetrics>>();
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const refresh = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setMetrics(readProbeMetrics()));
+    };
+    refresh();
+    window.addEventListener('resize', refresh);
+    viewport?.addEventListener('resize', refresh);
+    viewport?.addEventListener('scroll', refresh);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', refresh);
+      viewport?.removeEventListener('resize', refresh);
+      viewport?.removeEventListener('scroll', refresh);
+    };
+  }, []);
+
   return createPortal(<>
-    {['red', 'yellow', 'green', 'blue', 'white'].map(color => (
-      <div className={`viewport-probe probe-${color}`} key={color}>.</div>
+    {probePositions.map((position, index) => (
+      <div className="viewport-probe" key={position}
+        style={{ left: `${10 + index * 10}%`, top: `${position}dvh` }} />
     ))}
-    <div className="viewport-probe probe-magenta" style={{ top: window.screen.height - 20 }}>.</div>
-    <span className="viewport-probe-build">Compilación {loadedBuildId()}</span>
+    <div className="viewport-probe-build">
+      <div>Compilación {loadedBuildId()}</div>
+      {metrics?.map(([name, value]) => <div key={name}>{name}: {
+        typeof value === 'number' ? `${Math.round(value * 100) / 100}px` : value ?? 'No disponible'
+      }</div>)}
+    </div>
   </>, document.body);
 }
 

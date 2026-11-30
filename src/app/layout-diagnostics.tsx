@@ -20,13 +20,7 @@ export function loadedBuildId() {
   return import.meta.env.DEV ? 'Desarrollo' : assetId('script[type="module"][src]', 'src') ?? 'No disponible';
 }
 
-export function readDimensions() {
-  const root = document.documentElement;
-  const nav = document.querySelector('.shell > .nav');
-  const group = nav?.firstElementChild;
-  const shell = document.querySelector('.shell');
-  const viewport = window.visualViewport;
-  const mode = standaloneMode();
+export function measureViewportCSS() {
   const probe = document.createElement('div');
   probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;top:0;left:0;width:0;box-sizing:content-box';
   document.body.append(probe);
@@ -42,6 +36,17 @@ export function readDimensions() {
   const safeTop = getComputedStyle(probe).paddingTop;
   const safeBottom = getComputedStyle(probe).paddingBottom;
   probe.remove();
+  return { vh, dvh, safeTop, safeBottom };
+}
+
+export function readDimensions() {
+  const root = document.documentElement;
+  const nav = document.querySelector('.shell > .nav');
+  const group = nav?.firstElementChild;
+  const shell = document.querySelector('.shell');
+  const viewport = window.visualViewport;
+  const mode = standaloneMode();
+  const { vh, dvh, safeTop, safeBottom } = measureViewportCSS();
 
   const px = (value?: number) => value === undefined ? 'No disponible' : `${Math.round(value * 100) / 100} px`;
   const rect = nav?.getBoundingClientRect();
