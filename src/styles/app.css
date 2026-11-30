@@ -147,16 +147,17 @@ dialog .panel{margin-top:.5rem}
 .layout-diagnostics dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 
 
-#viewport-probe {
+.viewport-probe {
   position: fixed;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  margin: 0;
-  padding: 0;
   font-size: 24px;
   line-height: 1;
-  color: #ff0000;
+  padding: 0;
+  margin: 0;
   z-index: 2147483647;
   pointer-events: none;
 }
+.probe-red { left: 20%; bottom: 0; color: red; }
+.probe-yellow { left: 35%; bottom: -2dvh; color: yellow; }
+.probe-green { left: 50%; bottom: -4dvh; color: lime; }
+.probe-blue { left: 65%; bottom: -6dvh; color: cyan; }
+.probe-white { left: 80%; bottom: -8dvh; color: white; }

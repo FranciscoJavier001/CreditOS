@@ -1,4 +1,5 @@
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { HashRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { Activity, Bell, CalendarDays, CreditCard, Ellipsis, Eye, EyeOff, Home, List, Plus, Settings as SettingsIcon, Shield, Wallet, X } from 'lucide-react';
@@ -199,4 +200,10 @@ function App() {
   const update = useUpdate();
   return session ? <HashRouter><Shell key={session.id} update={update} /></HashRouter> : <Startup update={update} />;
 }
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+function ViewportProbes() {
+  return createPortal(['red', 'yellow', 'green', 'blue', 'white'].map(color => (
+    <div className={`viewport-probe probe-${color}`} key={color}>.</div>
+  )), document.body);
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><App /><ViewportProbes /></StrictMode>);
