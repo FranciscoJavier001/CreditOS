@@ -71,9 +71,21 @@ test('navegación móvil y cambio de tema', async ({ page }) => {
   expect(lines).toEqual([1, 1, 1, 1, 1]);
   await nav(page).getByRole('link', { name: 'Calendario' }).click();
   await expect(page.getByRole('heading', { name: 'Calendario', exact: true })).toBeVisible();
-  const boundary = await nav(page).boundingBox();
-  expect(boundary).not.toBeNull();
-  expect((boundary?.y ?? 0) + (boundary?.height ?? 0)).toBeCloseTo(page.viewportSize()!.height, 0);
+  const headerLayout = await nav(page).evaluate(element => {
+    const nav = element.getBoundingClientRect();
+    const brandRow = document.querySelector('.top-inner')!.getBoundingClientRect();
+    const brand = document.querySelector('.top-inner > a')!.getBoundingClientRect();
+    return {
+      navTop: nav.top,
+      brandRowBottom: brandRow.bottom,
+      brandCenter: brand.left + brand.width / 2,
+      viewportCenter: innerWidth / 2,
+      navMarginBottom: getComputedStyle(element).marginBottom,
+    };
+  });
+  expect(headerLayout.navTop).toBe(headerLayout.brandRowBottom);
+  expect(headerLayout.brandCenter).toBeCloseTo(headerLayout.viewportCenter, 0);
+  expect(headerLayout.navMarginBottom).toBe('8px');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await nav(page).getByRole('link', { name: 'Más' }).click();
   await page.getByRole('link', { name: 'Configuración' }).click();
@@ -89,7 +101,6 @@ test('respeta los bordes y permite llegar al final de cada pantalla móvil', asy
   await addCard(page);
   const cardPath = await page.getByRole('link', { name: /Tarjeta de prueba/ }).getAttribute('href');
 
-  await expect(nav(page)).toHaveCSS('position', 'fixed');
   // WebKit de escritorio no reproduce los recortes físicos de iOS.
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--safe-top', '62px');
@@ -121,8 +132,10 @@ test('respeta los bordes y permite llegar al final de cada pantalla móvil', asy
         toolbar: toolbar.getBoundingClientRect().top,
         navigationBottomBeforeScroll,
         navTop: navigation.getBoundingClientRect().top,
+        toolbarBottom: toolbar.getBoundingClientRect().bottom,
+        headerBottom: header.getBoundingClientRect().bottom,
+        scrollTop: scroller.getBoundingClientRect().top,
         navBottom: navigation.getBoundingClientRect().bottom,
-        linksBottom: navigation.firstElementChild!.getBoundingClientRect().bottom,
         contentEnd,
         scrollBottom: scroller.getBoundingClientRect().bottom,
         height: innerHeight,
@@ -130,26 +143,12 @@ test('respeta los bordes y permite llegar al final de cada pantalla móvil', asy
     });
     expect(bounds.header, path).toBe(0);
     expect(bounds.toolbar, path).toBe(98);
-    expect(bounds.navBottom, path).toBeCloseTo(bounds.height, 0);
+    expect(bounds.navTop, path).toBe(bounds.toolbarBottom);
     expect(bounds.navBottom, path).toBe(bounds.navigationBottomBeforeScroll);
-    expect(bounds.navBottom - bounds.linksBottom, path).toBe(34);
-    expect(bounds.scrollBottom, path).toBeCloseTo(bounds.navTop, 0);
-    expect(bounds.contentEnd, path).toBeLessThanOrEqual(bounds.scrollBottom);
+    expect(bounds.scrollTop, path).toBe(bounds.headerBottom);
+    expect(bounds.scrollBottom, path).toBeCloseTo(bounds.height, 0);
+    expect(bounds.contentEnd, path).toBeLessThanOrEqual(bounds.scrollBottom - 34 + 1);
   }
-  // Simula una discrepancia entre la altura del AppShell y la del viewport.
-  const detached = await page.locator('.shell').evaluate(shell => {
-    (shell as HTMLElement).style.height = '860px';
-    const bar = shell.querySelector('.nav')!;
-    const label = bar.querySelector('a span')!.getBoundingClientRect();
-    const hit = document.elementFromPoint(label.left + label.width / 2, label.top + label.height / 2);
-    return {
-      shellBottom: shell.getBoundingClientRect().bottom,
-      barBottom: bar.getBoundingClientRect().bottom,
-      labelBottom: label.bottom,
-      clickable: hit !== null && bar.contains(hit),
-    };
-  });
-  expect(detached).toEqual({ shellBottom: 860, barBottom: 956, labelBottom: 922, clickable: true });
 });
 
 test('reduce el layout al viewport del teclado y lo restaura al salir del campo', async ({ page }, info) => {
@@ -167,10 +166,8 @@ test('reduce el layout al viewport del teclado y lo restaura al salir del campo'
     viewport.dispatchEvent(new Event('resize'));
   });
   await expect(page.locator('html')).toHaveAttribute('data-keyboard-open', '');
-  const keyboardBounds = await nav(page).evaluate(element => element.getBoundingClientRect().bottom);
-  expect(keyboardBounds).toBeCloseTo(624, 0);
-  await expect(nav(page)).toHaveCSS('padding-bottom', '0px');
   await expect(nav(page)).toHaveCSS('position', 'static');
+  expect(await page.locator('.scrolling').evaluate(element => element.getBoundingClientRect().bottom)).toBeCloseTo(624, 0);
 
   await page.getByLabel('Importe', { exact: true }).blur();
   await expect(page.locator('html[data-keyboard-open]')).toHaveCount(0);
@@ -181,10 +178,8 @@ test('reduce el layout al viewport del teclado y lo restaura al salir del campo'
     headerPadding: getComputedStyle(shell.querySelector('.top')!).paddingTop,
   }));
   expect(restored).toEqual({ top: 0, keyboardHeight: '', keyboardOffset: '', headerPadding: '36px' });
-  const fullBounds = await nav(page).evaluate(element => element.getBoundingClientRect().bottom);
-  expect(fullBounds).toBeCloseTo(956, 0);
-  await expect(nav(page)).toHaveCSS('padding-bottom', '34px');
-  await expect(nav(page)).toHaveCSS('position', 'fixed');
+  expect(await page.locator('.scrolling').evaluate(element => element.getBoundingClientRect().bottom)).toBeCloseTo(956, 0);
+  await expect(page.locator('.content')).toHaveCSS('padding-bottom', '34px');
 
   await addCard(page);
   await page.getByRole('link', { name: /Tarjeta de prueba/ }).click();

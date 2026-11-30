@@ -16,7 +16,7 @@ Usa Node.js 22 LTS. Ejecuta `npm ci`, `npm run build` y `npm run preview` para v
 El layout anterior combinaba un contenedor de altura fija al viewport con un documento que también podía desplazarse. El encabezado añadía el área segura a una fila con 64 px de altura mínima. Si Safari desplazaba el documento o ajustaba el viewport visual durante la edición, la barra inferior podía quedar separada del borde visible.
 
 - `index.html` conserva `viewport-fit=cover` y la barra de estado `black-translucent`. Declara explícitamente la compatibilidad con el modo de app web de Apple.
-- `src/styles/app.css` limita el desplazamiento al panel de contenido. El encabezado y la navegación ocupan los extremos del contenedor flexible. Cada uno incorpora su área segura y pinta su propio fondo.
+- `src/styles/app.css` limita el desplazamiento al panel de contenido. La navegación está dentro del encabezado, justo debajo del logotipo. El panel de contenido reserva el área segura inferior.
 - `src/app/main.tsx` ajusta la altura y el desplazamiento visual mientras el teclado reduce el espacio disponible. El aviso de actualización se muestra dentro del encabezado.
 - `playwright.config.ts` y `e2e/app.spec.ts` verifican la geometría en un viewport representativo de 440 × 956 px. WebKit verificó el final desplazable de 17 pantallas, incluido el detalle de tarjeta, y el ajuste del panel y del diálogo con el teclado. La suite de WebKit y Chromium completó 13 pruebas aplicables. Las áreas seguras y el teclado de esas pruebas son simulados. Safari de macOS tenía la automatización remota deshabilitada.
 
@@ -43,11 +43,11 @@ Los siguientes valores se midieron en píxeles CSS con áreas seguras de 62 px a
 
 ### Navegación en la PWA instalada
 
-En el iPhone 17 Pro Max, la pantalla reportó 956 px y el viewport 894 px, con áreas seguras de 62 px arriba y 34 px abajo. La navegación midió 82 px y terminó en y = 894 px. Los puntos en y = 880 y 890 fueron visibles. Desde y = 900 quedaron recortados. Los experimentos visuales se retiraron. En iOS standalone la navegación usa el área segura inferior una sola vez y los controles terminan junto al borde de esa área. El teclado sigue usando el viewport visual durante la edición.
+En el iPhone 17 Pro Max, la pantalla reportó 956 px y el viewport 894 px, con áreas seguras de 62 px arriba y 34 px abajo. La navegación midió 82 px y terminó en y = 894 px. Los puntos en y = 880 y 890 fueron visibles. Desde y = 900 quedaron recortados. Los experimentos visuales se retiraron. La navegación se trasladó al encabezado tras retirar los experimentos. El teclado sigue usando el viewport visual durante la edición.
 
 ## Comprobaciones pendientes en un iPhone físico
 
 - En Safari y al abrir la PWA desde la pantalla de inicio, verifica en tema claro y oscuro que la barra de estado sea legible y que la Dynamic Island quede libre. El fondo superior debe llegar al borde físico.
-- Confirma que el color de navegación llega al borde inferior y que sus botones quedan por encima del indicador de inicio, tanto en vertical como en horizontal.
-- Desplázate hasta el final de las pantallas y de los formularios largos. Abre y cierra el teclado en Movimientos y en el diálogo de registro rápido. Comprueba que el campo enfocado sea visible y que la barra vuelva al borde inferior al cerrar el teclado.
+- Confirma que la navegación queda debajo del logotipo y que el indicador de inicio deja espacio suficiente para el final del contenido, tanto en vertical como en horizontal.
+- Desplázate hasta el final de las pantallas y de los formularios largos. Abre y cierra el teclado en Movimientos y en el diálogo de registro rápido. Comprueba que el campo enfocado sea visible y que el área desplazable recupere su altura al cerrar el teclado.
 - Prueba el texto aumentado y VoiceOver. Comprueba también la carga sin conexión, una actualización y la descarga de respaldos en Archivos.
