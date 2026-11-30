@@ -57,7 +57,7 @@ test('perfil, cuenta, movimiento, privacidad y persistencia', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
-test('navegación móvil y cambio de tema', async ({ page }) => {
+test('navegación móvil y cambio de tema', async ({ page }, info) => {
   await createProfile(page);
   const navigation = nav(page);
   const movements = navigation.getByRole('link', { name: 'Movimientos' });
@@ -83,7 +83,8 @@ test('navegación móvil y cambio de tema', async ({ page }) => {
       navMarginBottom: getComputedStyle(element).marginBottom,
     };
   });
-  expect(headerLayout.navTop).toBe(headerLayout.brandRowBottom);
+  const expectedGap = info.project.name === 'chromium' ? 0 : page.viewportSize()!.height * .02;
+  expect(headerLayout.navTop - headerLayout.brandRowBottom).toBeCloseTo(expectedGap, 0);
   expect(headerLayout.brandCenter).toBeCloseTo(headerLayout.viewportCenter, 0);
   expect(headerLayout.navMarginBottom).toBe('8px');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -149,8 +150,8 @@ test('respeta los bordes y permite llegar al final de cada pantalla móvil', asy
       };
     });
     expect(bounds.header, path).toBe(0);
-    expect(bounds.toolbar, path).toBe(98);
-    expect(bounds.navTop, path).toBe(bounds.toolbarBottom);
+    expect(bounds.toolbar, path).toBe(70);
+    expect(bounds.navTop - bounds.toolbarBottom, path).toBeCloseTo(bounds.height * .02, 0);
     expect(bounds.navBottom, path).toBe(bounds.navigationBottomBeforeScroll);
     expect(bounds.mainTopBeforeScroll, path).toBe(bounds.headerBottomBeforeScroll);
     expect(bounds.nestedScroll, path).toBe(0);
@@ -186,7 +187,7 @@ test('reduce el layout al viewport del teclado y lo restaura al salir del campo'
     keyboardOffset: document.documentElement.style.getPropertyValue('--keyboard-offset'),
     headerPadding: getComputedStyle(shell.querySelector('.top')!).paddingTop,
   }));
-  expect(restored).toEqual({ headerTop: '0px', keyboardHeight: '', keyboardOffset: '', headerPadding: '36px' });
+  expect(restored).toEqual({ headerTop: '0px', keyboardHeight: '', keyboardOffset: '', headerPadding: '8px' });
   await expect(page.locator('.content')).toHaveCSS('padding-bottom', '34px');
 
   await addCard(page);
