@@ -156,8 +156,20 @@ dialog .panel{margin-top:.5rem}
   z-index: 2147483647;
   pointer-events: none;
 }
-.probe-red { left: 20%; bottom: 0; color: red; }
-.probe-yellow { left: 35%; bottom: -2dvh; color: yellow; }
-.probe-green { left: 50%; bottom: -4dvh; color: lime; }
-.probe-blue { left: 65%; bottom: -6dvh; color: cyan; }
-.probe-white { left: 80%; bottom: -8dvh; color: white; }
+.probe-red { left: 20%; top: 92dvh; color: red; }
+.probe-yellow { left: 35%; top: 94dvh; color: yellow; }
+.probe-green { left: 50%; top: 96dvh; color: lime; }
+.probe-blue { left: 65%; top: 98dvh; color: cyan; }
+.probe-white { left: 80%; top: 99dvh; color: white; }
+.probe-magenta { left: 90%; color: magenta; }
+.viewport-probe-build {
+  position: fixed;
+  top: 50%;
+  left: 0;
+  padding: 2px 4px;
+  background: #111;
+  color: #fff;
+  font: 12px monospace;
+  z-index: 2147483647;
+  pointer-events: none;
+}

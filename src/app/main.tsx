@@ -8,7 +8,7 @@ import { openLocalProfile } from '../database/vault';
 import { today } from '../domain/value';
 import { useVault } from './session';
 import { Page } from './ui';
-import { LayoutDiagnostics, readDimensions, standaloneMode } from './layout-diagnostics';
+import { LayoutDiagnostics, loadedBuildId, readDimensions, standaloneMode } from './layout-diagnostics';
 import { Dashboard, Calendar, Alerts } from '../features/overview';
 import { CardDetail, InstrumentEditor, Instruments } from '../features/instruments';
 import { Assets, Budgets, Commitments, Goals, MovementEditor, Movements, Plans } from '../features/records';
@@ -201,9 +201,13 @@ function App() {
   return session ? <HashRouter><Shell key={session.id} update={update} /></HashRouter> : <Startup update={update} />;
 }
 function ViewportProbes() {
-  return createPortal(['red', 'yellow', 'green', 'blue', 'white'].map(color => (
-    <div className={`viewport-probe probe-${color}`} key={color}>.</div>
-  )), document.body);
+  return createPortal(<>
+    {['red', 'yellow', 'green', 'blue', 'white'].map(color => (
+      <div className={`viewport-probe probe-${color}`} key={color}>.</div>
+    ))}
+    <div className="viewport-probe probe-magenta" style={{ top: window.screen.height - 20 }}>.</div>
+    <span className="viewport-probe-build">Compilación {loadedBuildId()}</span>
+  </>, document.body);
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /><ViewportProbes /></StrictMode>);

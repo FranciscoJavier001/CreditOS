@@ -16,6 +16,10 @@ function assetId(selector: string, attribute: string) {
   return url ? new URL(url, location.href).pathname.split('/').pop() : undefined;
 }
 
+export function loadedBuildId() {
+  return import.meta.env.DEV ? 'Desarrollo' : assetId('script[type="module"][src]', 'src') ?? 'No disponible';
+}
+
 export function readDimensions() {
   const root = document.documentElement;
   const nav = document.querySelector('.shell > .nav');
@@ -42,12 +46,11 @@ export function readDimensions() {
   const px = (value?: number) => value === undefined ? 'No disponible' : `${Math.round(value * 100) / 100} px`;
   const rect = nav?.getBoundingClientRect();
   const navStyle = nav ? getComputedStyle(nav) : undefined;
-  const module = assetId('script[type="module"][src]', 'src');
   return [
     ['Standalone detectado', mode.active ? 'Sí' : 'No'],
     ['Detección', `display-mode ${mode.media ? 'sí' : 'no'} · navigator.standalone ${mode.legacy ? 'sí' : 'no'} · iOS ${mode.ios ? 'sí' : 'no'}`],
     ['Versión', version],
-    ['Compilación (JS)', import.meta.env.DEV ? 'Desarrollo' : module ?? 'No disponible'],
+    ['Compilación (JS)', loadedBuildId()],
     ['CSS cargado', assetId('link[rel="stylesheet"][href]', 'href') ?? 'No disponible'],
     ['Service Worker activo', navigator.serviceWorker?.controller ? 'Sí' : 'No'],
     ['window.innerHeight', px(window.innerHeight)],
