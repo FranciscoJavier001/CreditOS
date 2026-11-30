@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
+import { StrictMode, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { Activity, Bell, CalendarDays, CreditCard, Ellipsis, Eye, EyeOff, Home, List, Plus, Settings as SettingsIcon, Shield, Wallet, X } from 'lucide-react';
@@ -70,6 +70,22 @@ function Shell({ update }: { update: ReactNode }) {
   const [error, setError] = useState('');
   const location = useLocation();
   const scrolling = useRef<HTMLElement>(null);
+  const navigationBar = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const bar = navigationBar.current;
+    const shell = bar?.parentElement;
+    if (!bar || !shell || typeof ResizeObserver === 'undefined') return;
+    const reserveSpace = () => shell.style.setProperty('--nav-height', `${bar.getBoundingClientRect().height}px`);
+    const observer = new ResizeObserver(reserveSpace);
+    shell.dataset.navDocked = '';
+    reserveSpace();
+    observer.observe(bar, { box: 'border-box' });
+    return () => {
+      observer.disconnect();
+      delete shell.dataset.navDocked;
+      shell.style.removeProperty('--nav-height');
+    };
+  }, []);
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -158,7 +174,7 @@ function Shell({ update }: { update: ReactNode }) {
         <Route path="*" element={<Page title="Página no encontrada"><Link to="/">Ir a Inicio</Link></Page>} />
       </Routes>
     </div></main>
-    <nav aria-label="Navegación principal" className="nav"><div>{navigation.map(([Icon,label,path]) => <NavLink end={path === '/'} key={path} to={path}><Icon size={21} /><span>{label}</span></NavLink>)}</div></nav>
+    <nav ref={navigationBar} aria-label="Navegación principal" className="nav"><div>{navigation.map(([Icon,label,path]) => <NavLink end={path === '/'} key={path} to={path}><Icon size={21} /><span>{label}</span></NavLink>)}</div></nav>
     {editor && <Dialog title="Registro rápido" close={() => setEditor(false)}><MovementEditor {...view} close={() => setEditor(false)} /></Dialog>}
     {onboard && <Dialog title="Completa tu perfil" close={finishOnboarding}>
       <p>Registra tu primera cuenta y tarjeta o empieza con el perfil vacío.</p>

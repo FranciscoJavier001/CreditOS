@@ -80,6 +80,7 @@ test('respeta los bordes y permite llegar al final de cada pantalla móvil', asy
   await addCard(page);
   const cardPath = await page.getByRole('link', { name: /Tarjeta de prueba/ }).getAttribute('href');
 
+  await expect(nav(page)).toHaveCSS('position', 'fixed');
   // WebKit de escritorio no reproduce los recortes físicos de iOS.
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--safe-top', '62px');
@@ -126,6 +127,20 @@ test('respeta los bordes y permite llegar al final de cada pantalla móvil', asy
     expect(bounds.scrollBottom, path).toBeCloseTo(bounds.navTop, 0);
     expect(bounds.contentEnd, path).toBeLessThanOrEqual(bounds.scrollBottom);
   }
+  // Simula una discrepancia entre la altura del AppShell y la del viewport.
+  const detached = await page.locator('.shell').evaluate(shell => {
+    (shell as HTMLElement).style.height = '860px';
+    const bar = shell.querySelector('.nav')!;
+    const label = bar.querySelector('a span')!.getBoundingClientRect();
+    const hit = document.elementFromPoint(label.left + label.width / 2, label.top + label.height / 2);
+    return {
+      shellBottom: shell.getBoundingClientRect().bottom,
+      barBottom: bar.getBoundingClientRect().bottom,
+      labelBottom: label.bottom,
+      clickable: hit !== null && bar.contains(hit),
+    };
+  });
+  expect(detached).toEqual({ shellBottom: 860, barBottom: 956, labelBottom: 922, clickable: true });
 });
 
 test('reduce el layout al viewport del teclado y lo restaura al salir del campo', async ({ page }, info) => {
@@ -146,6 +161,7 @@ test('reduce el layout al viewport del teclado y lo restaura al salir del campo'
   const keyboardBounds = await nav(page).evaluate(element => element.getBoundingClientRect().bottom);
   expect(keyboardBounds).toBeCloseTo(624, 0);
   await expect(nav(page)).toHaveCSS('padding-bottom', '0px');
+  await expect(nav(page)).toHaveCSS('position', 'static');
 
   await page.getByLabel('Importe', { exact: true }).blur();
   await expect(page.locator('html[data-keyboard-open]')).toHaveCount(0);
@@ -159,6 +175,7 @@ test('reduce el layout al viewport del teclado y lo restaura al salir del campo'
   const fullBounds = await nav(page).evaluate(element => element.getBoundingClientRect().bottom);
   expect(fullBounds).toBeCloseTo(956, 0);
   await expect(nav(page)).toHaveCSS('padding-bottom', '34px');
+  await expect(nav(page)).toHaveCSS('position', 'fixed');
 
   await page.getByRole('button', { name: 'Registro rápido' }).click();
   const dialog = page.getByRole('dialog', { name: 'Registro rápido' });
