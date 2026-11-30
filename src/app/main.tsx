@@ -200,11 +200,12 @@ function App() {
   const update = useUpdate();
   return session ? <HashRouter><Shell key={session.id} update={update} /></HashRouter> : <Startup update={update} />;
 }
-const probePositions = [96, 96.25, 96.50, 96.75, 97, 97.25, 97.50, 97.75, 98];
+const probePositions = [880, 890, 900, 910, 920, 930, 940, 950];
 
 function readProbeMetrics() {
   const viewport = window.visualViewport;
-  const { dvh, safeBottom } = measureViewportCSS();
+  const { dvh, safeTop, safeBottom } = measureViewportCSS();
+  const nav = document.querySelector('.shell > .nav')?.getBoundingClientRect();
   return [
     ['window.innerHeight', window.innerHeight],
     ['window.screen.height', window.screen.height],
@@ -212,11 +213,17 @@ function readProbeMetrics() {
     ['window.visualViewport.offsetTop', viewport?.offsetTop],
     ['document.documentElement.clientHeight', document.documentElement.clientHeight],
     ['Altura real de 100dvh', dvh],
+    ['safe-area-inset-top', safeTop],
     ['safe-area-inset-bottom', safeBottom],
+    ['Nav arriba', nav?.top],
+    ['Nav abajo', nav?.bottom],
+    ['Nav ancho', nav?.width],
+    ['Nav alto', nav?.height],
   ] as const;
 }
 
 function ViewportProbes() {
+  const sessionId = useVault(state => state.session?.id);
   const [metrics, setMetrics] = useState<ReturnType<typeof readProbeMetrics>>();
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -235,12 +242,12 @@ function ViewportProbes() {
       viewport?.removeEventListener('resize', refresh);
       viewport?.removeEventListener('scroll', refresh);
     };
-  }, []);
+  }, [sessionId]);
 
   return createPortal(<>
     {probePositions.map((position, index) => (
       <div className="viewport-probe" key={position}
-        style={{ left: `${10 + index * 10}%`, top: `${position}dvh` }} />
+        style={{ left: `${(index + 1) * 100 / (probePositions.length + 1)}%`, top: position, backgroundColor: position <= 890 ? 'lime' : 'yellow' }} />
     ))}
     <div className="viewport-probe-build">
       <div>Compilación {loadedBuildId()}</div>
