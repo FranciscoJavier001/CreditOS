@@ -141,3 +141,7 @@ dialog .panel{margin-top:.5rem}
 .category-row{display:grid;gap:.3rem;padding:.35rem 0}
 
 .form-field{display:grid;gap:.3rem;align-content:start;min-width:0}
+
+.layout-diagnostics{font-size:.78rem;margin:.5rem 0}
+.layout-diagnostics>div{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;padding:.33rem 0;border-bottom:1px solid var(--line)}
+.layout-diagnostics dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

@@ -7,6 +7,7 @@ import { openLocalProfile } from '../database/vault';
 import { today } from '../domain/value';
 import { useVault } from './session';
 import { Page } from './ui';
+import { LayoutDiagnostics, readDimensions, standaloneMode } from './layout-diagnostics';
 import { Dashboard, Calendar, Alerts } from '../features/overview';
 import { CardDetail, InstrumentEditor, Instruments } from '../features/instruments';
 import { Assets, Budgets, Commitments, Goals, MovementEditor, Movements, Plans } from '../features/records';
@@ -47,7 +48,16 @@ function Startup({ update }: { update: ReactNode }) {
 }
 
 function More() {
-  return <Page title="Más"><div className="menu">{more.map(([Icon,label,path]) => <Link key={path} to={'/' + path}><Icon size={21} /><span>{label}</span></Link>)}</div></Page>;
+  const [diagnostics, setDiagnostics] = useState<ReturnType<typeof readDimensions> | null>(null);
+  const { search } = useLocation();
+  const mode = standaloneMode();
+  const showDiagnostics = (mode.ios && mode.active) ||
+    [location.search, search].some(query => new URLSearchParams(query).get('diagnostico') === '1');
+  return <Page title="Más">
+    <div className="menu">{more.map(([Icon,label,path]) => <Link key={path} to={'/' + path}><Icon size={21} /><span>{label}</span></Link>)}</div>
+    {showDiagnostics && <button type="button" onClick={() => setDiagnostics(readDimensions())}>Diagnóstico de pantalla</button>}
+    {diagnostics && <Dialog title="Diagnóstico de pantalla" close={() => setDiagnostics(null)}><LayoutDiagnostics initial={diagnostics} /></Dialog>}
+  </Page>;
 }
 
 function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {

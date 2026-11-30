@@ -185,6 +185,32 @@ test('reduce el layout al viewport del teclado y lo restaura al salir del campo'
   expect(dialogBottom).toBeLessThanOrEqual(624);
 });
 
+test('muestra el diagnóstico bajo demanda y detecta el modo instalado de iOS', async ({ page }, info) => {
+  test.skip(!['chromium', 'iphone-17-pro-max'].includes(info.project.name), 'Comparación en Chromium y WebKit.');
+  await createProfile(page);
+  await nav(page).getByRole('link', { name: 'Más' }).click();
+  const trigger = page.getByRole('button', { name: 'Diagnóstico de pantalla' });
+  await expect(trigger).toHaveCount(0);
+
+  await page.goto('/?diagnostico=1#/mas');
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Diagnóstico de pantalla' });
+  const line = (label: string) => dialog.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd');
+  await expect(line('Standalone detectado')).toHaveText('No');
+  await expect(line('Compilación (JS)')).toHaveText(/index-[\w-]+\.js/);
+  await expect(line('CSS cargado')).toHaveText(/index-[\w-]+\.css/);
+  await expect(line('Área segura superior / inferior')).toHaveText('0px / 0px');
+
+  if (info.project.name === 'iphone-17-pro-max') {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+    await page.goto('/#/mas');
+    await trigger.click();
+    await expect(line('Standalone detectado')).toHaveText('Sí');
+    await expect(line('Detección')).toContainText('navigator.standalone sí');
+    await expect(line('Borde inferior de los botones')).not.toHaveText('No disponible');
+  }
+});
+
 test('carga instalada y escritura offline después del precache', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'chromium', 'Control del modo offline y del service worker en Chromium.');
   await createProfile(page);

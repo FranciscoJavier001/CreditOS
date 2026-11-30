@@ -41,6 +41,14 @@ Los siguientes valores se midieron en píxeles CSS con áreas seguras de 62 px a
 
 `src/styles/app.css` define los 28 px adicionales mediante `--header-extra-top` en pantallas táctiles estrechas o instaladas. Ese espaciado se suspende mientras se detecta el teclado. `e2e/app.spec.ts` comprueba las cinco etiquetas en una sola línea y que se restauren el padding y la posición al cerrar el teclado simulado. Este apartado de `INSTALLATION.md` registra la auditoría.
 
+### Diagnóstico temporal de la PWA instalada en iOS
+
+En la PWA abre **Más → Diagnóstico de pantalla**. En Safari y Chrome abre la misma URL con `?diagnostico=1#/mas` al final, por ejemplo `https://tu-instalacion/?diagnostico=1#/mas`. Compara capturas en la misma orientación, con el teclado cerrado y después de abrirlo y cerrarlo. Puedes usar **Actualizar medición** para repetir la lectura.
+
+El panel identifica la versión de CreditOS, los archivos JS y CSS que se cargaron y si un Service Worker controla la página. El identificador de compilación es el nombre con huella del archivo JS. Compáralo con el JS que referencia `dist/index.html` de la compilación publicada. Si la app muestra **Nueva versión disponible**, pulsa **Actualizar** y vuelve a comprobar ambos identificadores.
+
+La configuración declara `display: standalone` en el manifiesto y `viewport-fit=cover`, `apple-mobile-web-app-capable=yes` y `black-translucent` en el HTML. Workbox precachea el HTML y los archivos con huella, y limpia precachés obsoletos al activar una versión. La actualización requiere aceptar el aviso de la app. El controlador de `VisualViewport` aplica la altura y el desplazamiento temporales mientras detecta el teclado. El panel mide el área segura mediante un elemento CSS independiente y muestra también el padding efectivo del nav. Falta comparar estas lecturas en Safari y la PWA instalada en el mismo iPhone antes de ajustar el posicionamiento específico de iOS.
+
 ## Comprobaciones pendientes en un iPhone físico
 
 - En Safari y al abrir la PWA desde la pantalla de inicio, verifica en tema claro y oscuro que la barra de estado sea legible y que la Dynamic Island quede libre. El fondo superior debe llegar al borde físico.
