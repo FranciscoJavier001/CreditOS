@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
+import { StrictMode, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { Activity, Bell, CalendarDays, CreditCard, Ellipsis, Home, List, Settings as SettingsIcon, Shield, Wallet, X } from 'lucide-react';
@@ -71,6 +71,20 @@ function Shell({ update }: { update: ReactNode }) {
   const [error, setError] = useState('');
   const location = useLocation();
   const scrolling = useRef<HTMLElement>(null);
+  const header = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const element = header.current;
+    if (!element) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty('--app-header-height', `${element.getBoundingClientRect().height}px`);
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+    observer?.observe(element, { box: 'border-box' });
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty('--app-header-height');
+    };
+  }, []);
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -110,11 +124,16 @@ function Shell({ update }: { update: ReactNode }) {
       clearKeyboard();
     };
   }, []);
-  useEffect(() => { scrolling.current?.scrollTo(0,0); }, [location.pathname]);
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [location.pathname]);
   useEffect(() => {
-    document.documentElement.dataset.theme = book.settings.theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', book.settings.theme === 'light' ? '#f8fafa' : '#0d131c');
-    return () => { delete document.documentElement.dataset.theme; document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0d131c'); };
+    const root = document.documentElement;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    root.dataset.theme = book.settings.theme;
+    meta?.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim());
+    return () => {
+      delete root.dataset.theme;
+      meta?.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim());
+    };
   }, [book.settings.theme]);
   useEffect(() => {
     const refresh = () => setDate(today(book.settings.timezone));
@@ -138,8 +157,8 @@ function Shell({ update }: { update: ReactNode }) {
     void save(draft => { draft.settings.onboarded = true; }).then(() => setOnboard(false)).catch(cause => setError(cause.message));
   };
   return <div className="shell">
-    <header className="top"><div className="top-inner">
-      <button className="skip" onClick={() => scrolling.current?.focus()}>Saltar al contenido</button>
+    <header ref={header} className="top"><div className="top-inner">
+      <button className="skip" onClick={() => scrolling.current?.focus({ preventScroll: true })}>Saltar al contenido</button>
       <Link to="/" aria-label="CreditOS, inicio"><Brand /></Link>
       <div className="toolbar">
         <Link to="/alertas" className="icon-button" aria-label="Alertas"><Bell size={20} /></Link>

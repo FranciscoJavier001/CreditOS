@@ -92,10 +92,14 @@ test('navegación móvil y cambio de tema', async ({ page }) => {
   await page.getByLabel('Tema', { exact: true }).selectOption('light');
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#f3f7f7');
+  const colors = await page.locator('html,body,#root,.shell,.top,main').evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor));
+  expect([...new Set(colors)]).toEqual(['rgb(243, 247, 247)']);
 });
 
 test('respeta los bordes y permite llegar al final de cada pantalla móvil', async ({ page }, info) => {
-  test.skip(info.project.name !== 'iphone-17-pro-max', 'Geometría de 440 × 956.');
+  test.skip(info.project.name !== 'iphone-17-pro-max', 'Viewport medido en la PWA de iOS.');
+  await page.setViewportSize({ width: 440, height: 894 });
   await createProfile(page);
 
   await addCard(page);
@@ -122,10 +126,12 @@ test('respeta los bordes y permite llegar al final de cada pantalla móvil', asy
     const bounds = await page.locator('.shell').evaluate(shell => {
       const header = shell.querySelector('.top')!;
       const toolbar = shell.querySelector('.top-inner')!;
-      const scroller = shell.querySelector('.scrolling')!;
+      const main = shell.querySelector('main')!;
       const navigation = shell.querySelector('.nav')!;
       const navigationBottomBeforeScroll = navigation.getBoundingClientRect().bottom;
-      scroller.scrollTop = scroller.scrollHeight;
+      const mainTopBeforeScroll = main.getBoundingClientRect().top;
+      const headerBottomBeforeScroll = header.getBoundingClientRect().bottom;
+      window.scrollTo(0, document.documentElement.scrollHeight);
       const contentEnd = shell.querySelector('.content > :last-child')!.getBoundingClientRect().bottom;
       return {
         header: header.getBoundingClientRect().top,
@@ -133,11 +139,12 @@ test('respeta los bordes y permite llegar al final de cada pantalla móvil', asy
         navigationBottomBeforeScroll,
         navTop: navigation.getBoundingClientRect().top,
         toolbarBottom: toolbar.getBoundingClientRect().bottom,
-        headerBottom: header.getBoundingClientRect().bottom,
-        scrollTop: scroller.getBoundingClientRect().top,
+        headerBottomBeforeScroll,
+        mainTopBeforeScroll,
         navBottom: navigation.getBoundingClientRect().bottom,
         contentEnd,
-        scrollBottom: scroller.getBoundingClientRect().bottom,
+        nestedScroll: main.scrollTop,
+        documentScroll: window.scrollY,
         height: innerHeight,
       };
     });
@@ -145,9 +152,10 @@ test('respeta los bordes y permite llegar al final de cada pantalla móvil', asy
     expect(bounds.toolbar, path).toBe(98);
     expect(bounds.navTop, path).toBe(bounds.toolbarBottom);
     expect(bounds.navBottom, path).toBe(bounds.navigationBottomBeforeScroll);
-    expect(bounds.scrollTop, path).toBe(bounds.headerBottom);
-    expect(bounds.scrollBottom, path).toBeCloseTo(bounds.height, 0);
-    expect(bounds.contentEnd, path).toBeLessThanOrEqual(bounds.scrollBottom - 34 + 1);
+    expect(bounds.mainTopBeforeScroll, path).toBe(bounds.headerBottomBeforeScroll);
+    expect(bounds.nestedScroll, path).toBe(0);
+    if (path === '/configuracion') expect(bounds.documentScroll).toBeGreaterThan(0);
+    expect(bounds.contentEnd, path).toBeLessThanOrEqual(bounds.height - 34 + 1);
   }
 });
 
@@ -167,18 +175,18 @@ test('reduce el layout al viewport del teclado y lo restaura al salir del campo'
   });
   await expect(page.locator('html')).toHaveAttribute('data-keyboard-open', '');
   await expect(nav(page)).toHaveCSS('position', 'static');
-  expect(await page.locator('.scrolling').evaluate(element => element.getBoundingClientRect().bottom)).toBeCloseTo(624, 0);
+  await expect(page.locator('.top')).toHaveCSS('top', '24px');
+  await expect(page.locator('.content')).toHaveCSS('padding-bottom', '332px');
 
   await page.getByLabel('Importe', { exact: true }).blur();
   await expect(page.locator('html[data-keyboard-open]')).toHaveCount(0);
   const restored = await page.locator('.shell').evaluate(shell => ({
-    top: shell.getBoundingClientRect().top,
+    headerTop: getComputedStyle(shell.querySelector('.top')!).top,
     keyboardHeight: document.documentElement.style.getPropertyValue('--keyboard-height'),
     keyboardOffset: document.documentElement.style.getPropertyValue('--keyboard-offset'),
     headerPadding: getComputedStyle(shell.querySelector('.top')!).paddingTop,
   }));
-  expect(restored).toEqual({ top: 0, keyboardHeight: '', keyboardOffset: '', headerPadding: '36px' });
-  expect(await page.locator('.scrolling').evaluate(element => element.getBoundingClientRect().bottom)).toBeCloseTo(956, 0);
+  expect(restored).toEqual({ headerTop: '0px', keyboardHeight: '', keyboardOffset: '', headerPadding: '36px' });
   await expect(page.locator('.content')).toHaveCSS('padding-bottom', '34px');
 
   await addCard(page);
@@ -197,7 +205,10 @@ test('carga instalada y escritura offline después del precache', async ({ page,
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
   const manifest = await page.request.get('/manifest.webmanifest');
-  expect((await manifest.json()).display).toBe('standalone');
+  expect(await manifest.json()).toMatchObject({ display: 'standalone', theme_color: '#0b0f15', background_color: '#0b0f15' });
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#0b0f15');
+  const backgrounds = await page.locator('html,body,#root,.shell,.top,main').evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor));
+  expect([...new Set(backgrounds)]).toEqual(['rgb(11, 15, 21)']);
   await context.setOffline(true);
   await page.reload();
   await addAccount(page);
