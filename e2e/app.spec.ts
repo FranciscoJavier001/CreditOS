@@ -310,7 +310,10 @@ test('registra y liquida la cámara en Deudas, con cobros vigentes después de r
   for (const [offset, amount, balance] of [[3, '100', '$1,170.00'], [10, '456', '$714.00'], [17, '714', '$0.00']] as const) {
     await page.getByRole('button', { name: 'Registrar abono' }).click();
     await page.getByLabel('Importe recibido', { exact: true }).fill(amount);
-    await page.getByLabel('Referencia', { exact: true }).fill('Abono ' + offset);
+    await page.getByLabel('Descripción', { exact: true }).fill('Abono ' + offset);
+    await expect(page.getByLabel('Aplicar primero a una cuota específica')).toHaveCount(0);
+    await expect(page.getByLabel('Referencia', { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Evidencia opcional')).toHaveCount(0);
     await page.getByLabel('Cuenta receptora', { exact: true }).selectOption({ label: 'Efectivo de prueba · MXN' });
     await page.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.locator('.balance')).toHaveText(balance);

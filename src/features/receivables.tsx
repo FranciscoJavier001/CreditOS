@@ -263,15 +263,16 @@ function ReceiptEditor({ book, debt, original, close }: { book: Book; debt: Rece
     { ...field('receivedAt', 'Fecha y hora real del pago', at), type: 'datetime-local' },
     choice('method', 'Método de pago', paymentMethods, original?.method),
     choice('account', 'Cuenta receptora', accounts(book, debt.currency), original?.accountId, true),
-    ...(original?.kind === 'Anticipo' ? [] : [choice('installment', 'Aplicar primero a una cuota específica', quotas.map(item => [
+    ...(!original || original.kind === 'Anticipo' ? [] : [choice('installment', 'Aplicar primero a una cuota específica', quotas.map(item => [
       item.id, `${item.date} · ${book.settings.hidden ? '•••' : formatMoney(item.pending, debt.currency)}`,
     ]), original?.allocations[0]?.installmentId, true)]),
-    field('reference', 'Referencia', original?.reference, true), note('description', 'Descripción', original?.description),
-    file('photo', 'Evidencia opcional'), ...(original ? [field('reason', 'Motivo de corrección')] : []),
+    ...(original ? [field('reference', 'Referencia', original.reference, true)] : []),
+    note('description', 'Descripción', original?.description),
+    ...(original ? [file('photo', 'Evidencia opcional'), field('reason', 'Motivo de corrección')] : []),
   ]} onSave={async data => {
     const receivedAt = new Date(get(data, 'receivedAt'));
     if (!Number.isFinite(receivedAt.getTime())) throw new Error('Ingresa una fecha y hora válidas.');
-    const image = await photo(data, 'photo');
+    const image = original ? await photo(data, 'photo') : undefined;
     const input = {
       id, amount: readMoney(data, 'amount'), receivedAt: receivedAt.toISOString(), method: paymentMethods.find(item => item === get(data, 'method')) ?? 'Efectivo',
       accountId: get(data, 'account') || undefined, installmentId: get(data, 'installment') || undefined,
